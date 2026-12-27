@@ -28,6 +28,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -143,6 +147,12 @@ body {
 
 .topbar-actions {
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tlmn-specific-toolbar {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
