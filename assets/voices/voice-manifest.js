@@ -110,8 +110,22 @@
     VOICE_MAP[item.key] = item;
   }
 
+  // Bật thành true (hoặc thêm mã câu vào AVAILABLE_MP3_KEYS) khi bạn đã chép file .mp3 vào thư mục male/ hoặc female/.
+  // Mặc định để false để bỏ qua bước thử tải file 404 trên GitHub Pages, giúp giọng đọc phát tức thì 0ms cùng lá bài.
+  const HAS_PREBUILT_MP3 = {
+    male: false,
+    female: false
+  };
+
+  const AVAILABLE_MP3_KEYS = {
+    male: [],
+    female: []
+  };
+
   TLMN.VoiceManifest = {
     VOICE_LINES,
-    VOICE_MAP
+    VOICE_MAP,
+    HAS_PREBUILT_MP3,
+    AVAILABLE_MP3_KEYS
   };
 })(window);

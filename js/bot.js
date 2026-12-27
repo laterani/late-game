@@ -504,9 +504,52 @@
     return scored.map((s) => s.move);
   }
 
+  /**
+   * Tìm các tổ hợp thông minh chứa lá bài `anchorCard` khi người chơi bấm đúp (double-click) vào 1 lá bài
+   */
+  function findSmartCombosForCard(playerHand, anchorCard, currentCombo, options) {
+    if (!anchorCard || !Array.isArray(playerHand) || playerHand.length === 0) return [];
+    const anchorPower = anchorCard.power;
+
+    const allValid = suggestMovesForPlayer(playerHand, currentCombo, options);
+    const containing = allValid.filter((m) => m.cards.some((c) => c.power === anchorPower));
+
+    // Nếu trên bàn đang có bài cần đè: ưu tiên các bộ hợp lệ đè được bài trên bàn có chứa lá vừa đúp
+    if (currentCombo) {
+      return containing;
+    }
+
+    // Nếu mở vòng mới tự do: ưu tiên chọn cả bộ nhiều lá (Đôi, Ba con, Sảnh, Tứ quý, Đôi thông) chứa lá đó
+    const multiCombos = containing.filter((m) => m.length >= 2);
+    if (multiCombos.length === 0) return containing;
+
+    const plan = partitionHand(playerHand);
+    const naturalSets = [
+      ...plan.groups.specials,
+      ...plan.groups.straights,
+      ...plan.groups.triples,
+      ...plan.groups.pairs,
+      ...plan.pigCombos.filter((p) => p.length >= 2)
+    ];
+
+    const naturalSigs = new Set(
+      naturalSets.map((g) => g.cards.map((c) => c.power).join(','))
+    );
+
+    multiCombos.sort((a, b) => {
+      const aNat = naturalSigs.has(a.cards.map((c) => c.power).join(',')) ? 1 : 0;
+      const bNat = naturalSigs.has(b.cards.map((c) => c.power).join(',')) ? 1 : 0;
+      if (aNat !== bNat) return bNat - aNat;
+      return b.length - a.length;
+    });
+
+    return multiCombos;
+  }
+
   TLMN.Bot = {
     partitionHand,
     decideMove,
-    suggestMovesForPlayer
+    suggestMovesForPlayer,
+    findSmartCombosForCard
   };
 })(window);

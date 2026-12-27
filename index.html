@@ -57,6 +57,19 @@
     </nav>
   </header>
 
+  <!-- THANH HIỂN THỊ TRỰC TIẾP NGƯỜI TRONG PHÒNG ONLINE & TRẠNG THÁI KẾT NỐI -->
+  <div id="live-room-bar" class="live-room-bar" hidden aria-live="polite">
+    <div class="live-room-left">
+      <span id="live-room-conn-badge" class="live-conn-pill conn-ok">Đã kết nối</span>
+      <span class="live-room-code-wrap">Phòng <strong id="live-room-code-text">#BM0000</strong></span>
+      <button type="button" id="btn-live-room-copy" class="mini-btn" title="Sao chép link mời bạn bè">📋 Copy Link</button>
+    </div>
+    <div id="live-room-members" class="live-room-members" aria-label="Người chơi đang ở trong phòng"></div>
+  </div>
+
+  <!-- THÔNG BÁO NỔI KHI KẾT NỐI / MẤT KẾT NỐI / TỰ NỐI LẠI -->
+  <div id="portal-toast" class="portal-toast" role="status" aria-live="polite"></div>
+
   <!-- ================= TRÒ CHƠI 1: TIẾN LÊN MIỀN NAM ================= -->
   <main id="view-tlmn" class="arena-stage game-view">
     <section id="poker-table" class="poker-table" aria-label="Bàn bài Tiến Lên Miền Nam">
@@ -185,25 +198,25 @@
     <!-- THANH NÚT THAO TÁC BÊN DƯỚI BÀN -->
     <div class="control-action-bar">
       <div class="control-group-left">
-        <button type="button" id="btn-sort" class="retro-btn btn-sort">
-          Sắp xếp
+        <button type="button" id="btn-sort" class="retro-btn btn-sort" title="Phím tắt: S">
+          Sắp xếp (S)
         </button>
-        <button type="button" id="btn-hint" class="retro-btn btn-hint">
-          Gợi ý
+        <button type="button" id="btn-hint" class="retro-btn btn-hint" title="Phím tắt: G">
+          Gợi ý (G)
         </button>
       </div>
 
       <div class="control-group-center">
-        <button type="button" id="btn-pass" class="retro-btn btn-pass" disabled>
-          Bỏ lượt
+        <button type="button" id="btn-pass" class="retro-btn btn-pass" title="Phím tắt: B" disabled>
+          Bỏ lượt (B)
         </button>
-        <button type="button" id="btn-play" class="retro-btn btn-play" disabled>
-          Đánh bài
+        <button type="button" id="btn-play" class="retro-btn btn-play" title="Phím tắt: Enter hoặc Space" disabled>
+          Đánh bài (Enter)
         </button>
       </div>
 
       <div class="control-group-right">
-        <button type="button" id="btn-restart" class="retro-btn btn-restart">
+        <button type="button" id="btn-restart" class="retro-btn btn-restart" title="Chia ván mới">
           Chơi lại
         </button>
       </div>
@@ -329,6 +342,11 @@
         <div class="setting-row">
           <label class="setting-label" for="set-bgm">Nhạc nền dân gian</label>
           <input id="set-bgm" type="checkbox" switch>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-auto-next">Hết ván tự chia tiếp (4s)</label>
+          <input id="set-auto-next" type="checkbox" switch checked>
         </div>
 
         <div class="setting-row">

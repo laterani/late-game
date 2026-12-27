@@ -672,6 +672,7 @@
 
   function leaveOnlineRoom() {
     const onl = state.online;
+    onl.intentionalLeave = true;
     if (onl.transport === 'p2p') {
       sendP2pPacket({ type: 'PEER_LEFT' });
     }
@@ -807,6 +808,8 @@
     onl.transport = 'p2p';
     onl.isHost = true;
     onl.connected = true;
+    onl.intentionalLeave = false;
+    onl.reconnectAttempts = 0;
     onl.roomId = roomId;
     onl.mySymbol = 'X';
     onl.players = { X: hostName, O: 'Đang chờ bạn...' };
@@ -818,6 +821,9 @@
 
     renderBoardGrid();
     updateSidebarUI(`Đã tạo phòng #${roomId}! Gửi mã phòng cho bạn bè để bắt đầu.`);
+    if (TLMN.UI && TLMN.UI.showToast) {
+      TLMN.UI.showToast(`Đã mở phòng Caro #${roomId}!`, 'info');
+    }
 
     if (typeof global.BroadcastChannel === 'function') {
       onl.bc = new global.BroadcastChannel('caro_p2p_' + roomId);
@@ -834,24 +840,46 @@
         onl.peer.on('connection', (conn) => {
           onl.conn = conn;
           conn.on('data', (msg) => handleP2pMessage(msg));
-          conn.on('close', () => handleRemotePeerLeft());
+          conn.on('close', () => handleRemotePeerLeft(true));
+          conn.on('error', () => handleRemotePeerLeft(true));
+        });
+        onl.peer.on('disconnected', () => {
+          if (!onl.intentionalLeave && onl.peer && !onl.peer.destroyed) {
+            if (TLMN.UI && TLMN.UI.showToast) {
+              TLMN.UI.showToast('Đang tự khôi phục kết nối máy chủ phòng Caro...', 'info');
+            }
+            global.setTimeout(() => {
+              if (onl.peer && !onl.peer.destroyed && onl.peer.disconnected) {
+                try { onl.peer.reconnect(); } catch (_) {}
+              }
+            }, 1500);
+          }
         });
       } catch (_) {}
     }
   }
 
-  function joinP2pGuestRoom(guestName, roomId) {
+  function joinP2pGuestRoom(guestName, roomId, isRetry) {
     const onl = state.online;
     onl.transport = 'p2p';
     onl.isHost = false;
+    onl.intentionalLeave = false;
+    if (!isRetry) onl.reconnectAttempts = 0;
+    onl.lastGuestName = guestName;
     onl.roomId = roomId;
     onl.mySymbol = 'O';
-    onl.players = { X: 'Chủ phòng', O: guestName };
+    if (!isRetry) {
+      onl.players = { X: 'Chủ phòng', O: guestName };
+    }
     let handshakeDone = false;
 
-    updateSidebarUI(`Đang kết nối vào phòng #${roomId}...`);
+    updateSidebarUI(
+      isRetry
+        ? `Mất kết nối — Đang tự kết nối lại phòng #${roomId} (lần ${onl.reconnectAttempts}/4)...`
+        : `Đang kết nối vào phòng #${roomId}...`
+    );
 
-    if (typeof global.BroadcastChannel === 'function') {
+    if (!isRetry && typeof global.BroadcastChannel === 'function') {
       onl.bc = new global.BroadcastChannel('caro_p2p_' + roomId);
       onl.bc.onmessage = (ev) => {
         if (ev.data && ev.data.sender !== onl.clientId) {
@@ -863,33 +891,69 @@
     }
 
     global.setTimeout(() => {
-      if (handshakeDone || onl.transport !== 'p2p' || onl.isHost) return;
+      if (handshakeDone || onl.intentionalLeave || onl.transport !== 'p2p' || onl.isHost) return;
       if (typeof global.Peer !== 'function') {
         updateSidebarUI('Không tìm thấy phòng nội bộ cùng máy.', 'win-x');
         return;
       }
+      if (onl.peer) {
+        try { onl.peer.destroy(); } catch (_) {}
+        onl.peer = null;
+      }
       try {
         onl.peer = new global.Peer({ debug: 0 });
         onl.peer.on('open', () => {
-          if (handshakeDone) return;
+          if (handshakeDone || onl.intentionalLeave) return;
           const conn = onl.peer.connect(PEER_CARO_PREFIX + roomId, { reliable: true });
           onl.conn = conn;
           conn.on('open', () => {
             sendP2pPacket({ type: 'GUEST_HELLO', guestName });
           });
           conn.on('data', (msg) => {
-            if (msg && msg.type === 'START_SYNC') handshakeDone = true;
+            if (msg && msg.type === 'START_SYNC') {
+              handshakeDone = true;
+              onl.reconnectAttempts = 0;
+              if (isRetry && TLMN.UI && TLMN.UI.showToast) {
+                TLMN.UI.showToast(`Đã kết nối lại phòng Caro #${roomId}!`, 'info');
+              }
+            }
             handleP2pMessage(msg);
           });
-          conn.on('close', () => handleRemotePeerLeft());
+          conn.on('close', () => scheduleCaroGuestReconnect());
+          conn.on('error', () => scheduleCaroGuestReconnect());
         });
         onl.peer.on('error', () => {
           if (!handshakeDone) {
-            updateSidebarUI(`Không tìm thấy phòng #${roomId}.`, 'win-x');
+            scheduleCaroGuestReconnect();
           }
         });
       } catch (_) {}
-    }, 240);
+    }, isRetry ? 60 : 240);
+  }
+
+  function scheduleCaroGuestReconnect() {
+    const onl = state.online;
+    if (onl.intentionalLeave || onl.transport !== 'p2p' || onl.isHost) return;
+    if ((onl.reconnectAttempts || 0) >= 4) {
+      onl.connected = false;
+      updateSidebarUI(`Mất kết nối tới phòng #${onl.roomId}. Bấm Tạo / Vào Phòng để thử lại.`, 'win-x');
+      if (TLMN.UI && TLMN.UI.showToast) {
+        TLMN.UI.showToast(`Mất kết nối phòng Caro #${onl.roomId}.`, 'error');
+      }
+      return;
+    }
+    onl.reconnectAttempts = (onl.reconnectAttempts || 0) + 1;
+    if (TLMN.UI && TLMN.UI.showToast) {
+      TLMN.UI.showToast(
+        `Mất kết nối Caro — Đang tự nối lại (lần ${onl.reconnectAttempts}/4)...`,
+        'error'
+      );
+    }
+    global.setTimeout(() => {
+      if (!onl.intentionalLeave && onl.transport === 'p2p' && !onl.isHost) {
+        joinP2pGuestRoom(onl.lastGuestName || 'Bạn Bè', onl.roomId, true);
+      }
+    }, 1800 * onl.reconnectAttempts);
   }
 
   function sendP2pPacket(payload) {
@@ -910,8 +974,28 @@
     if (msg.type === 'GUEST_HELLO' && onl.isHost) {
       onl.connected = true;
       onl.players.O = String(msg.guestName || 'Bạn Bè').slice(0, 18);
-      state.scores = { X: 0, O: 0 };
-      startNewP2pMatchOnHost();
+      if (TLMN.UI && TLMN.UI.showToast) {
+        TLMN.UI.showToast(`${onl.players.O} đã kết nối vào phòng Caro!`, 'info');
+      }
+      // Nếu đang có ván đánh dở khi bạn rớt mạng nối lại -> đồng bộ tiếp tục ván hiện tại!
+      const hasStonesOnBoard = state.board.some((c) => c !== '');
+      if (hasStonesOnBoard && state.winningCells.length === 0) {
+        state.gameActive = true;
+        sendP2pPacket({
+          type: 'START_SYNC',
+          players: onl.players,
+          boardSize: state.boardSize,
+          winCondition: state.winCondition,
+          board: state.board,
+          currentPlayer: state.currentPlayer,
+          lastMoveIndex: state.lastMoveIndex,
+          scores: state.scores
+        });
+        renderBoardGrid();
+        updateSidebarUI();
+      } else {
+        startNewP2pMatchOnHost();
+      }
       return;
     }
 
@@ -924,7 +1008,7 @@
       state.currentPlayer = msg.currentPlayer;
       state.scores = msg.scores;
       state.gameActive = true;
-      state.lastMoveIndex = -1;
+      state.lastMoveIndex = typeof msg.lastMoveIndex === 'number' ? msg.lastMoveIndex : -1;
       state.winningCells = [];
       if (TLMN.Audio) TLMN.Audio.play('flip');
       renderBoardGrid();
@@ -1005,11 +1089,17 @@
     updateSidebarUI();
   }
 
-  function handleRemotePeerLeft() {
+  function handleRemotePeerLeft(unexpectedDrop) {
     state.gameActive = false;
     const other = state.online.mySymbol === 'X' ? 'O' : 'X';
-    state.online.players[other] = 'Đã rời phòng...';
-    updateSidebarUI('Người chơi cùng phòng đã ngắt kết nối.');
+    state.online.players[other] = unexpectedDrop ? 'Mất kết nối (chờ vào lại)...' : 'Đã rời phòng...';
+    const msg = unexpectedDrop
+      ? 'Đối thủ bị gián đoạn kết nối — Đang chờ đối thủ tự nối lại...'
+      : 'Người chơi cùng phòng đã rời phòng.';
+    updateSidebarUI(msg);
+    if (TLMN.UI && TLMN.UI.showToast) {
+      TLMN.UI.showToast(msg, unexpectedDrop ? 'error' : 'info');
+    }
   }
 
   function makeOnlineMove(index) {

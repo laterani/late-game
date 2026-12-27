@@ -102,6 +102,7 @@
     voiceEnabled: true,
     sfxEnabled: true,
     bgmEnabled: false,
+    autoNextRound: true,
     masterVolume: 0.85,
     playerVoiceGender: 'male', // 'male' | 'female'
     botSpeed: 'normal',        // 'fast' | 'normal' | 'slow'

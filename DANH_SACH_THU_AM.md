@@ -5,6 +5,8 @@ Hệ thống giọng đọc (`js/voice.js`) được thiết kế **ưu tiên ph
 - Giọng Nam: `assets/voices/male/<mã_file>.mp3`
 - Giọng Nữ: `assets/voices/female/<mã_file>.mp3`
 
+> **Lưu ý bật MP3:** Mặc định trong `assets/voices/voice-manifest.js`, cờ `HAS_PREBUILT_MP3` được đặt `false` để trình duyệt đọc ngay lập tức bằng Web Speech API mà không tốn thời gian chờ phản hồi 404 trên GitHub Pages. Sau khi bạn chép các file `.mp3` vào `male/` hoặc `female/`, hãy đổi `HAS_PREBUILT_MP3.male = true` (hoặc liệt kê tên mã vào `AVAILABLE_MP3_KEYS`).
+
 Nếu một file MP3 chưa có trong thư mục, trò chơi sẽ **tự động chuyển ngay sang Web Speech API tiếng Việt (`vi-VN`)** làm phương án dự phòng mà không cần chỉnh sửa mã nguồn. Bạn cũng có thể bấm nút **"Giọng Đọc"** ngay trên thanh công cụ trong bàn chơi để nghe thử hoặc thu âm trực tiếp từng câu bằng Micro.
 
 ## Hướng dẫn kỹ thuật khi thu âm MP3

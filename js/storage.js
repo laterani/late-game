@@ -45,6 +45,7 @@
       if (!['nhat_an_tat', 'xep_hang'].includes(merged.ruleSet)) {
         merged.ruleSet = 'nhat_an_tat';
       }
+      merged.autoNextRound = typeof merged.autoNextRound === 'boolean' ? merged.autoNextRound : true;
       merged.playerName = String(merged.playerName || 'Đại Hiệp').trim().slice(0, 18) || 'Đại Hiệp';
       return merged;
     } catch (_) {

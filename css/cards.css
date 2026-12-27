@@ -207,3 +207,63 @@
 .playing-card.card-mini .court-suit {
   font-size: 9px;
 }
+
+/* Thu gọn lá bài vừa khít màn hình điện thoại xoay ngang */
+@media (max-height: 540px), (max-width: 940px) {
+  .playing-card {
+    width: 56px;
+    height: 80px;
+    border-radius: 6px;
+    padding: 3px 4px;
+  }
+
+  .player-hand-container .playing-card {
+    margin-left: -22px;
+    touch-action: none;
+  }
+
+  .player-hand-container .playing-card.is-selected {
+    transform: translateY(-14px);
+  }
+
+  .current-trick-cards .playing-card,
+  .previous-trick-cards .playing-card {
+    width: 50px;
+    height: 72px;
+    margin-left: -17px;
+  }
+
+  .card-corner {
+    width: 15px;
+  }
+
+  .card-rank {
+    font-size: 14px;
+  }
+
+  .card-suit-small {
+    font-size: 11px;
+  }
+
+  .card-big-pip {
+    font-size: 28px;
+    transform: translate(3px, 3px);
+  }
+
+  .card-court-box {
+    width: 28px;
+    height: 42px;
+  }
+
+  .court-crown {
+    font-size: 11px;
+  }
+
+  .court-letter {
+    font-size: 15px;
+  }
+
+  .court-suit {
+    font-size: 10px;
+  }
+}

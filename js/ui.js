@@ -1,8 +1,9 @@
 /**
  * Module Giao Diện Người Dùng (UI) — Tiến Lên Miền Nam Phong Cách BigMax 2010–2016
  * - Vẽ lá bài Tây 52 lá truyền thống rõ nét (Jumbo Index + khung hoàng gia J, Q, K)
- * - Hiển thị 4 vị trí người chơi (Dưới, Phải, Trên, Trái) xoay tự động theo ghế của người chơi
- * - Quản lý các hộp thoại <dialog> chuẩn HTML5 (Cài đặt, Chơi cùng bạn, Giọng đọc 79 câu, Luật chơi, Tổng kết ván)
+ * - Hỗ trợ Click chọn bài, Kéo chuột/chạm lướt chọn nhiều lá liên tiếp & Bấm đúp (Double-click) chọn cả bộ
+ * - Hiển thị thanh danh sách người trong phòng Online trực tiếp trên bàn (#live-room-bar) & thông báo nổi (#portal-toast)
+ * - Quản lý các hộp thoại <dialog> chuẩn HTML5
  */
 (function (global) {
   'use strict';
@@ -13,6 +14,23 @@
 
   let activeMediaRecorder = null;
   let recordingBtnEl = null;
+  let toastTimerId = null;
+
+  // Trạng thái kéo lướt chuột / ngón tay chọn nhiều lá bài
+  let handGesturesBound = false;
+  let currentHandCallbacks = {
+    onToggleCard: null,
+    onSetCardSelected: null,
+    onDoubleClickCard: null
+  };
+  const dragSelect = {
+    active: false,
+    startPower: -1,
+    targetSelected: true,
+    didSweepMultiple: false,
+    touchedPowers: new Set(),
+    suppressClickUntil: 0
+  };
 
   /**
    * Khởi tạo hỗ trợ đóng hộp thoại khi click ra ngoài backdrop cho trình duyệt chưa hỗ trợ `closedby="any"`
@@ -44,7 +62,6 @@
       });
     }
 
-    // Các nút đóng hộp thoại [data-close-dialog]
     document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const dlg = btn.closest('dialog');
@@ -68,10 +85,83 @@
   }
 
   /**
+   * Hiển thị thông báo nổi trực tiếp trên màn hình (kết nối, rớt mạng, tự nối lại, bạn mới vào phòng)
+   */
+  function showToast(message, tone) {
+    const toastEl = document.getElementById('portal-toast');
+    if (!toastEl || !message) return;
+
+    if (toastTimerId) {
+      global.clearTimeout(toastTimerId);
+      toastTimerId = null;
+    }
+
+    toastEl.textContent = message;
+    toastEl.className = `portal-toast is-visible tone-${tone || 'info'}`;
+
+    toastTimerId = global.setTimeout(() => {
+      toastEl.classList.remove('is-visible');
+    }, 3600);
+  }
+
+  /**
+   * Hiển thị thanh thông tin ai đang ở trong phòng ngay trên bàn chơi (Mục #9)
+   */
+  function renderLiveRoomBar(roomInfo) {
+    const bar = document.getElementById('live-room-bar');
+    const connDot = document.getElementById('live-room-conn-badge');
+    const codeText = document.getElementById('live-room-code-text');
+    const membersWrap = document.getElementById('live-room-members');
+    if (!bar) return;
+
+    if (!roomInfo || roomInfo.mode === 'solo') {
+      bar.hidden = true;
+      return;
+    }
+
+    bar.hidden = false;
+
+    if (connDot) {
+      const stateLabels = {
+        connected: { text: 'Đã kết nối', cls: 'conn-ok' },
+        connecting: { text: 'Đang nối...', cls: 'conn-wait' },
+        reconnecting: { text: 'Đang tự nối lại...', cls: 'conn-wait' },
+        disconnected: { text: 'Mất kết nối', cls: 'conn-err' }
+      };
+      const st = stateLabels[roomInfo.connectionState] || stateLabels.connected;
+      connDot.textContent = st.text;
+      connDot.className = `live-conn-pill ${st.cls}`;
+    }
+
+    if (codeText) {
+      codeText.textContent = `#${roomInfo.roomCode}`;
+    }
+
+    if (membersWrap && Array.isArray(roomInfo.members)) {
+      membersWrap.innerHTML = '';
+      roomInfo.members.forEach((m) => {
+        const chip = document.createElement('span');
+        chip.className =
+          'room-member-chip' +
+          (m.isWaiting ? ' is-waiting' : '') +
+          (m.isBot ? ' is-bot' : '') +
+          (m.isMe ? ' is-me' : '');
+        const prefix = m.isHost ? '👑 ' : m.isWaiting ? '⏳ ' : m.isBot ? '🤖 ' : '🟢 ';
+        const suffix = m.isWaiting ? ' (Chờ ván sau)' : m.isMe ? ' (Bạn)' : '';
+        chip.textContent = `${prefix}${m.name}${suffix}`;
+        membersWrap.appendChild(chip);
+      });
+    }
+  }
+
+  /**
    * Tạo phần tử DOM cho một lá bài Tây truyền thống
    */
   function createCardElement(card, options) {
-    const opts = Object.assign({ selectable: false, selected: false, mini: false, onClick: null }, options);
+    const opts = Object.assign(
+      { selectable: false, selected: false, mini: false, onClick: null, onDoubleClick: null },
+      options
+    );
     const el = document.createElement(opts.selectable ? 'button' : 'div');
     if (opts.selectable) {
       el.type = 'button';
@@ -87,12 +177,10 @@
     el.className = classes.join(' ');
     el.dataset.power = String(card.power);
 
-    // Góc trên trái
     const topCorner = document.createElement('div');
     topCorner.className = 'card-corner corner-top';
     topCorner.innerHTML = `<span class="card-rank">${card.rankLabel}</span><span class="card-suit-small">${card.suitSymbol}</span>`;
 
-    // Nghệ thuật giữa mặt bài
     const centerArt = document.createElement('div');
     centerArt.className = 'card-center-art';
     if (card.rankCode === 'J' || card.rankCode === 'Q' || card.rankCode === 'K') {
@@ -108,7 +196,6 @@
       centerArt.innerHTML = `<span class="card-big-pip">${card.suitSymbol}</span>`;
     }
 
-    // Góc dưới phải
     const bottomCorner = document.createElement('div');
     bottomCorner.className = 'card-corner corner-bottom';
     bottomCorner.innerHTML = `<span class="card-rank">${card.rankLabel}</span><span class="card-suit-small">${card.suitSymbol}</span>`;
@@ -117,20 +204,99 @@
     el.appendChild(centerArt);
     el.appendChild(bottomCorner);
 
-    if (opts.selectable && typeof opts.onClick === 'function') {
-      el.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        opts.onClick(card, el);
-      });
+    if (opts.selectable) {
+      if (typeof opts.onClick === 'function') {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (Date.now() < dragSelect.suppressClickUntil) {
+            return; // Đã chọn qua thao tác kéo lướt nhiều lá
+          }
+          opts.onClick(card, el);
+        });
+      }
+      if (typeof opts.onDoubleClick === 'function') {
+        el.addEventListener('dblclick', (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          opts.onDoubleClick(card, el);
+        });
+      }
     }
 
     return el;
   }
 
   /**
-   * Chuyển đổi chỉ số ghế tuyệt đối (0..3) sang vị trí hiển thị tương đối ('bottom'=0, 'right'=1, 'top'=2, 'left'=3)
-   * sao cho người chơi hiện tại luôn ngồi ở phía Dưới (0).
+   * Gắn sự kiện kéo chuột / lướt ngón tay qua nhiều lá bài để chọn nhanh một lần
    */
+  function ensureHandDragSelectionBound(container) {
+    if (handGesturesBound || !container) return;
+    handGesturesBound = true;
+
+    container.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const cardEl = e.target && e.target.closest ? e.target.closest('.playing-card[data-power]') : null;
+      if (!cardEl || !container.contains(cardEl)) return;
+
+      const power = Number(cardEl.dataset.power);
+      if (Number.isNaN(power)) return;
+
+      dragSelect.active = true;
+      dragSelect.startPower = power;
+      dragSelect.targetSelected = !cardEl.classList.contains('is-selected');
+      dragSelect.didSweepMultiple = false;
+      dragSelect.touchedPowers.clear();
+    });
+
+    container.addEventListener(
+      'touchmove',
+      (e) => {
+        if (dragSelect.active && dragSelect.didSweepMultiple) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    global.addEventListener('pointermove', (e) => {
+      if (!dragSelect.active) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const cardEl = hit && hit.closest ? hit.closest('#player-hand .playing-card[data-power]') : null;
+      if (!cardEl) return;
+
+      const power = Number(cardEl.dataset.power);
+      if (Number.isNaN(power)) return;
+
+      if (power !== dragSelect.startPower && !dragSelect.didSweepMultiple) {
+        dragSelect.didSweepMultiple = true;
+        dragSelect.touchedPowers.add(dragSelect.startPower);
+        if (typeof currentHandCallbacks.onSetCardSelected === 'function') {
+          currentHandCallbacks.onSetCardSelected(dragSelect.startPower, dragSelect.targetSelected);
+        }
+      }
+
+      if (dragSelect.didSweepMultiple && !dragSelect.touchedPowers.has(power)) {
+        dragSelect.touchedPowers.add(power);
+        if (typeof currentHandCallbacks.onSetCardSelected === 'function') {
+          currentHandCallbacks.onSetCardSelected(power, dragSelect.targetSelected);
+        }
+      }
+    });
+
+    const endDrag = () => {
+      if (!dragSelect.active) return;
+      if (dragSelect.didSweepMultiple) {
+        dragSelect.suppressClickUntil = Date.now() + 220;
+      }
+      dragSelect.active = false;
+      dragSelect.didSweepMultiple = false;
+      dragSelect.touchedPowers.clear();
+    };
+
+    global.addEventListener('pointerup', endDrag);
+    global.addEventListener('pointercancel', endDrag);
+  }
+
   function seatToVisualPos(seatIndex, mySeatIndex) {
     return (seatIndex - mySeatIndex + 4) % 4;
   }
@@ -141,7 +307,6 @@
   function renderSeats(viewState) {
     const { seats, currentTurnSeat, mySeat, difficultyLabel, roomMode, roomCode } = viewState;
 
-    // Cập nhật tiêu đề phòng trên thanh header
     const roomBadge = document.getElementById('room-badge');
     const rulePill = document.getElementById('rule-status-pill');
     if (roomBadge) {
@@ -157,12 +322,11 @@
       rulePill.textContent = `${viewState.ruleSetLabel} • Bot: ${difficultyLabel}`;
     }
 
-    // Cập nhật HUD lượt hiện tại góc trên bàn
     const turnHud = document.getElementById('table-turn-hud');
     if (turnHud) {
       const activePlayer = seats[currentTurnSeat];
       const activeName = activePlayer ? activePlayer.name : '---';
-      turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • Đang tới lượt: <strong>${escapeHtml(activeName)}</strong>`;
+      turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • Lượt: <strong>${escapeHtml(activeName)}</strong>`;
     }
 
     for (let s = 0; s < 4; s++) {
@@ -185,7 +349,11 @@
       const roleEl = slot.querySelector('.player-role-tag');
       if (roleEl) {
         if (s === mySeat) {
-          roleEl.textContent = `Bạn • Giọng ${p.voiceProfile.gender === 'female' ? 'Nữ' : 'Nam'}`;
+          roleEl.textContent = p.waitingNextRound
+            ? 'Bạn • Chờ ván sau'
+            : `Bạn • Giọng ${p.voiceProfile.gender === 'female' ? 'Nữ' : 'Nam'}`;
+        } else if (p.waitingHumanName) {
+          roleEl.textContent = `Máy • ${p.waitingHumanName} chờ ván sau`;
         } else if (p.isBot) {
           roleEl.textContent = `Máy (${difficultyLabel}) • ${p.voiceProfile.label || 'Miền Nam'}`;
         } else {
@@ -205,7 +373,6 @@
         countBadge.classList.toggle('danger-one', p.cardCount === 1 && viewState.phase === 'PLAYING');
       }
 
-      // Con dấu BỎ LƯỢT hoặc XẾP HẠNG TỚI
       const stampEl = slot.querySelector('.seat-status-stamp');
       if (stampEl) {
         stampEl.className = 'seat-status-stamp';
@@ -223,32 +390,55 @@
   }
 
   /**
-   * Vẽ 13 lá bài trên tay người chơi dưới cùng
+   * Vẽ các lá bài trên tay người chơi dưới cùng (tự co khoảng cách theo màn hình máy tính & điện thoại xoay ngang)
    */
-  function renderPlayerHand(hand, selectedPowersSet, onToggleCard) {
+  function renderPlayerHand(hand, selectedPowersSet, callbacks) {
     const container = document.getElementById('player-hand');
     if (!container) return;
+
+    if (typeof callbacks === 'function') {
+      currentHandCallbacks = {
+        onToggleCard: callbacks,
+        onSetCardSelected: null,
+        onDoubleClickCard: null
+      };
+    } else {
+      currentHandCallbacks = Object.assign(currentHandCallbacks, callbacks);
+    }
+
+    ensureHandDragSelectionBound(container);
     container.innerHTML = '';
 
-    // Điều chỉnh khoảng cách chồng bài mượt mà theo số lượng lá còn lại
-    const overlapPx = hand.length > 10 ? -30 : hand.length > 7 ? -22 : -14;
+    const isCompactViewport = global.innerWidth <= 940 || global.innerHeight <= 540;
+    const baseOverlap = isCompactViewport
+      ? hand.length > 10
+        ? -24
+        : hand.length > 7
+        ? -18
+        : -12
+      : hand.length > 10
+      ? -30
+      : hand.length > 7
+      ? -22
+      : -14;
 
     hand.forEach((card, index) => {
       const isSelected = selectedPowersSet.has(card.power);
       const cardEl = createCardElement(card, {
         selectable: true,
         selected: isSelected,
-        onClick: onToggleCard
+        onClick: currentHandCallbacks.onToggleCard,
+        onDoubleClick: currentHandCallbacks.onDoubleClickCard
       });
       if (index > 0) {
-        cardEl.style.marginLeft = `${overlapPx}px`;
+        cardEl.style.marginLeft = `${baseOverlap}px`;
       }
       container.appendChild(cardEl);
     });
   }
 
   /**
-   * Vẽ các lá bài vừa đánh ra giữa bàn (kèm lớp bài trước đó nằm mờ phía dưới)
+   * Vẽ các lá bài vừa đánh ra giữa bàn
    */
   function renderCenterTable(currentCombo, previousCombo, lastActorName) {
     const prevZone = document.getElementById('previous-trick-cards');
@@ -311,7 +501,7 @@
   }
 
   /**
-   * Hiển thị bảng Tổng Kết Ván Bài (Lật toàn bộ bài còn lại của 4 người chơi + chi tiết chặt heo / thối heo / cóng)
+   * Hiển thị bảng Tổng Kết Ván Bài
    */
   function showRoundResultDialog(summary) {
     const titleEl = document.getElementById('result-headline');
@@ -327,11 +517,9 @@
       summary.rows.forEach((row) => {
         const tr = document.createElement('tr');
 
-        // Cột tên
         const tdName = document.createElement('td');
         tdName.innerHTML = `<strong>${escapeHtml(row.name)}</strong><div style="font-size:11px;color:#d7c29e">${escapeHtml(row.statusLabel)}</div>`;
 
-        // Cột bài còn lại (lật ngửa minh bạch)
         const tdCards = document.createElement('td');
         if (row.remainingCards && row.remainingCards.length > 0) {
           const wrap = document.createElement('div');
@@ -345,11 +533,9 @@
           tdCards.innerHTML = '<span style="color:#55efc4;font-weight:800">Hết bài (0 lá)</span>';
         }
 
-        // Cột ghi chú phạt / thưởng
         const tdNotes = document.createElement('td');
         tdNotes.textContent = row.notesText || '—';
 
-        // Cột biến động điểm vui
         const tdDelta = document.createElement('td');
         const sign = row.deltaScore > 0 ? '+' : '';
         tdDelta.className = row.deltaScore >= 0 ? 'score-plus' : 'score-minus';
@@ -477,7 +663,6 @@
         };
 
         recorder.start();
-        // Tự dừng sau 1.6 giây để câu đọc bài luôn gọn, dứt khoát
         global.setTimeout(() => {
           if (recorder.state === 'recording') {
             recorder.stop();
@@ -501,6 +686,8 @@
     initDialogs,
     openModal,
     closeModal,
+    showToast,
+    renderLiveRoomBar,
     createCardElement,
     seatToVisualPos,
     renderSeats,

@@ -19,6 +19,7 @@
     isFirstRoundOfSession: true,
     lastWinnerSeat: -1,
     seats: [],
+    waitingFriendsBySeat: {}, // Bạn mới vào giữa ván -> chờ hết ván hiện tại mới chia bài
     hands: [[], [], [], []],
     cardsPlayedCount: [0, 0, 0, 0],
     passedInTrick: [false, false, false, false],
@@ -29,12 +30,14 @@
     currentCombo: null,
     previousCombo: null,
     lastActorSeat: -1,
-    playedCardsHistory: [], // Chỉ các lá ĐÃ ĐÁNH công khai ra giữa bàn
+    playedCardsHistory: [],
     chopHistory: [],
     selectedPowers: new Set(),
     sortMode: 'rank', // 'rank' | 'group'
     hintIndex: 0,
-    botTimerId: null
+    botTimerId: null,
+    autoNextIntervalId: null,
+    autoNextRemainingSec: 0
   };
 
   // Bản sao hiển thị dành riêng cho Khách (Guest) khi chơi trong bàn của bạn bè
@@ -70,13 +73,19 @@
   function initSeatsRoster(onlineFriendsBySeat) {
     state.seats = DEFAULT_CHARACTERS.map((ch, idx) => {
       const friend = onlineFriendsBySeat && onlineFriendsBySeat[idx];
+      const prevScore =
+        (state.seats[idx] && typeof state.seats[idx].funScore === 'number'
+          ? state.seats[idx].funScore
+          : stats.funScores[idx]) || 1000;
+
       if (idx === 0) {
         return {
           seat: 0,
+          clientId: 'host',
           name: settings.playerName || ch.name,
           isBot: false,
           avatar: ch.avatar,
-          funScore: stats.funScores[0] || 1000,
+          funScore: prevScore,
           voiceProfile: {
             gender: settings.playerVoiceGender,
             pitch: settings.playerVoiceGender === 'female' ? 1.22 : 0.98,
@@ -88,10 +97,11 @@
       if (friend) {
         return {
           seat: idx,
+          clientId: friend.clientId || '',
           name: friend.name,
           isBot: false,
           avatar: ch.avatar,
-          funScore: (state.seats[idx] && state.seats[idx].funScore) || 1000,
+          funScore: prevScore,
           voiceProfile: {
             gender: friend.gender,
             pitch: friend.gender === 'female' ? 1.22 : 0.96,
@@ -102,18 +112,16 @@
       }
       return {
         seat: idx,
+        clientId: '',
         name: ch.name,
         isBot: true,
         avatar: ch.avatar,
-        funScore: stats.funScores[idx] || 1000,
+        funScore: prevScore,
         voiceProfile: Object.assign({}, ch.voiceProfile)
       };
     });
   }
 
-  /**
-   * Mở khóa Web Audio & SpeechSynthesis ở thao tác click đầu tiên của người chơi
-   */
   function unlockMediaOnce() {
     TLMN.Audio.unlock();
   }
@@ -127,6 +135,7 @@
     document.getElementById('btn-hint').addEventListener('click', handleHintClick);
     document.getElementById('btn-sort').addEventListener('click', handleSortClick);
     document.getElementById('btn-restart').addEventListener('click', () => {
+      clearAutoNextCountdown();
       const mp = TLMN.Multiplayer.getState();
       if (mp.mode === 'guest') {
         TLMN.Multiplayer.sendToHost({ type: 'PLAYER_ACTION', action: 'REQUEST_NEW_ROUND' });
@@ -138,6 +147,7 @@
 
     // Nút Ván Tiếp Theo trong bảng kết quả
     document.getElementById('btn-next-round-modal').addEventListener('click', () => {
+      clearAutoNextCountdown();
       TLMN.UI.closeModal('result-dialog');
       const mp = TLMN.Multiplayer.getState();
       if (mp.mode === 'guest') {
@@ -146,6 +156,17 @@
       }
       startNewRound(false);
     });
+
+    // Khi người chơi bấm "Xem Bàn" hoặc đóng hộp thoại Kết Quả -> hủy tự chia ván mới để người chơi thoải mái xem bài
+    const resultDialog = document.getElementById('result-dialog');
+    if (resultDialog) {
+      resultDialog.addEventListener('close', () => {
+        clearAutoNextCountdown();
+      });
+    }
+
+    // Phím tắt bàn phím cho Tiến Lên Miền Nam (Mục #4)
+    document.addEventListener('keydown', handleTlmnKeydown);
 
     // Bỏ chọn nhanh khi click vào khoảng trống mặt bàn nỉ
     document.getElementById('poker-table').addEventListener('click', (e) => {
@@ -182,6 +203,14 @@
       TLMN.UI.openModal('multiplayer-dialog');
     });
 
+    // Nút copy nhanh link phòng trên thanh Live Room Bar ngoài bàn chơi (Mục #9)
+    const liveCopyBtn = document.getElementById('btn-live-room-copy');
+    if (liveCopyBtn) {
+      liveCopyBtn.addEventListener('click', () => {
+        copyInviteLinkWithFeedback();
+      });
+    }
+
     // Tạo menu Chat Nhanh
     const chatMenu = document.getElementById('quick-chat-menu');
     const chatDetails = document.getElementById('quick-chat-details');
@@ -200,7 +229,7 @@
       });
     }
 
-    // Lưu cài đặt tự động khi thay đổi trong hộp thoại Cài đặt
+    // Lưu cài đặt tự động
     const settingsForm = document.getElementById('settings-form');
     settingsForm.addEventListener('input', applySettingsFromForm);
     settingsForm.addEventListener('change', applySettingsFromForm);
@@ -216,6 +245,7 @@
     // Các nút trong hộp thoại Chơi Cùng Bạn
     document.getElementById('btn-mp-create').addEventListener('click', () => {
       saveNicknameFromMpInput();
+      state.waitingFriendsBySeat = {};
       TLMN.Multiplayer.createRoom({
         name: settings.playerName,
         gender: settings.playerVoiceGender
@@ -235,16 +265,12 @@
     });
 
     document.getElementById('btn-mp-copy-link').addEventListener('click', () => {
-      const link = TLMN.Multiplayer.getShareableInviteLink();
-      if (!link) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link).then(() => {
-          updateMpLog('Đã sao chép đường link mời bạn bè vào bộ nhớ tạm!', false);
-        });
-      }
+      copyInviteLinkWithFeedback();
     });
 
     document.getElementById('btn-mp-leave').addEventListener('click', () => {
+      clearAutoNextCountdown();
+      state.waitingFriendsBySeat = {};
       TLMN.Multiplayer.leaveRoom();
       guestViewSnapshot = null;
       initSeatsRoster({});
@@ -253,12 +279,95 @@
     });
   }
 
+  function copyInviteLinkWithFeedback() {
+    const link = TLMN.Multiplayer.getShareableInviteLink();
+    if (!link) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(() => {
+        updateMpLog('Đã sao chép đường link mời bạn bè vào bộ nhớ tạm!', false);
+        TLMN.UI.showToast('Đã sao chép link mời phòng vào bộ nhớ tạm!', 'info');
+      });
+    }
+  }
+
+  /**
+   * Xử lý phím tắt bàn phím Tiến Lên Miền Nam:
+   * - Enter / Space: Đánh bài
+   * - B: Bỏ lượt
+   * - G: Gợi ý
+   * - S: Sắp xếp
+   * - Esc: Bỏ chọn toàn bộ lá bài đang chọn
+   */
+  function handleTlmnKeydown(e) {
+    const tlmnView = document.getElementById('view-tlmn');
+    if (tlmnView && tlmnView.hidden) return;
+    if (document.querySelector('dialog[open]')) return;
+
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    const btnPlay = document.getElementById('btn-play');
+    const btnPass = document.getElementById('btn-pass');
+    const btnHint = document.getElementById('btn-hint');
+    const btnSort = document.getElementById('btn-sort');
+
+    if (e.key === 'Escape') {
+      const chatDetails = document.getElementById('quick-chat-details');
+      if (chatDetails && chatDetails.open) {
+        chatDetails.open = false;
+        return;
+      }
+      if (state.selectedPowers.size > 0) {
+        e.preventDefault();
+        state.selectedPowers.clear();
+        TLMN.Audio.play('click');
+        refreshAllUI();
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (tag !== 'BUTTON' && tag !== 'SUMMARY' && btnPlay && !btnPlay.disabled) {
+        e.preventDefault();
+        handleHumanPlayClick();
+      }
+      return;
+    }
+
+    if (e.key === ' ') {
+      if (tag !== 'BUTTON' && tag !== 'SUMMARY' && btnPlay && !btnPlay.disabled) {
+        e.preventDefault();
+        handleHumanPlayClick();
+      }
+      return;
+    }
+
+    const lower = e.key.toLowerCase();
+    if (lower === 'b') {
+      if (btnPass && !btnPass.disabled) {
+        e.preventDefault();
+        handleHumanPassClick();
+      }
+    } else if (lower === 'g') {
+      if (btnHint && !btnHint.disabled) {
+        e.preventDefault();
+        handleHintClick();
+      }
+    } else if (lower === 's') {
+      if (btnSort && !btnSort.disabled) {
+        e.preventDefault();
+        handleSortClick();
+      }
+    }
+  }
+
   function saveNicknameFromMpInput() {
     const inp = document.getElementById('mp-nickname-input');
     if (inp && inp.value.trim()) {
       settings.playerName = inp.value.trim().slice(0, 18);
       TLMN.Storage.saveSettings(settings);
-      state.seats[0].name = settings.playerName;
+      if (state.seats[0]) state.seats[0].name = settings.playerName;
     }
   }
 
@@ -275,21 +384,119 @@
     } catch (_) {}
   }
 
-  // ================= KẾT NỐI MULTIPLAYER P2P =================
+  /**
+   * Kiểm tra xem ván bài hiện tại có đang đánh dở hay không (để KHÔNG chia lại giữa chừng khi có người vào/ra)
+   */
+  function isRoundActivelyMidPlay() {
+    if (state.phase === 'DEALING') return true;
+    if (state.phase !== 'PLAYING') return false;
+    // Nếu bất kỳ người chơi thật nào đã đánh ít nhất 1 lá, hoặc bàn đã qua từ 2 lượt đánh trở lên -> giữ nguyên ván!
+    for (let s = 0; s < 4; s++) {
+      if (state.seats[s] && !state.seats[s].isBot && state.cardsPlayedCount[s] > 0) {
+        return true;
+      }
+    }
+    return state.playedCardsHistory.length >= 2;
+  }
+
+  // ================= KẾT NỐI MULTIPLAYER P2P (KHÔNG CHIA LẠI GIỮA VÁN) =================
   function setupMultiplayerHooks() {
     TLMN.Multiplayer.setHandlers({
-      onRosterChanged: (friendsBySeat) => {
-        initSeatsRoster(friendsBySeat);
+      onRosterChanged: (friendsBySeat, changeDetail) => {
         refreshMultiplayerDialogUI();
-        // Nếu đang ở giữa ván mà có bạn mới vào bàn, bắt đầu chia ván mới để bạn cùng chơi luôn
-        if (TLMN.Multiplayer.getState().mode === 'host') {
-          startNewRound(true);
-        } else {
+        const mp = TLMN.Multiplayer.getState();
+        if (mp.mode !== 'host') {
           refreshAllUI();
+          return;
+        }
+
+        const type = changeDetail && changeDetail.changeType;
+        const seat = changeDetail && changeDetail.seat;
+        const profile = changeDetail && changeDetail.profile;
+
+        // 1. Khi khởi tạo phòng mới
+        if (type === 'init') {
+          state.waitingFriendsBySeat = {};
+          initSeatsRoster(friendsBySeat);
+          refreshAllUI();
+          return;
+        }
+
+        // 2. Khi bạn rời phòng hoặc rớt mạng giữa ván -> Bot tiếp quản ngay lập tức, TUYỆT ĐỐI KHÔNG chia lại ván đang đánh!
+        if ((type === 'leave' || type === 'disconnect') && seat >= 1 && seat <= 3) {
+          delete state.waitingFriendsBySeat[seat];
+          if (state.seats[seat]) {
+            state.seats[seat].isBot = true;
+            if (type === 'leave') {
+              state.seats[seat].name = DEFAULT_CHARACTERS[seat].name;
+              state.seats[seat].clientId = '';
+            } else {
+              state.seats[seat].name = `${profile.name} (Bot tạm thay)`;
+            }
+          }
+          syncHostToGuests({ type: 'ROSTER_UPDATE' });
+          refreshAllUI();
+          scheduleBotIfNeeded();
+          return;
+        }
+
+        // 3. Khi bạn vừa rớt mạng kết nối lại đúng ghế cũ của mình -> trao lại bài đang đánh ngay mà không reset ván!
+        if (
+          seat >= 1 &&
+          seat <= 3 &&
+          profile &&
+          (type === 'reconnect' || (state.seats[seat] && state.seats[seat].clientId === profile.clientId)) &&
+          !state.waitingFriendsBySeat[seat]
+        ) {
+          state.seats[seat].isBot = false;
+          state.seats[seat].clientId = profile.clientId || '';
+          state.seats[seat].name = profile.name;
+          state.seats[seat].voiceProfile = {
+            gender: profile.gender,
+            pitch: profile.gender === 'female' ? 1.22 : 0.96,
+            rate: 1.18,
+            label: profile.gender === 'female' ? 'Nữ' : 'Nam'
+          };
+          if (state.currentTurnSeat === seat) {
+            clearBotTimer(); // Dừng Bot nếu đang định đánh thay ghế này
+          }
+          syncHostToGuests({ type: 'ROSTER_UPDATE' });
+          refreshAllUI();
+          return;
+        }
+
+        // 4. Khi có người bạn MỚI vào phòng
+        if (seat >= 1 && seat <= 3 && profile) {
+          if (isRoundActivelyMidPlay()) {
+            // Đang đánh dở ván -> xếp vào hàng chờ ván kế tiếp, Bot hiện tại đánh nốt ván này!
+            state.waitingFriendsBySeat[seat] = profile;
+            TLMN.UI.showToast(
+              `${profile.name} đã vào phòng — Sẽ được chia bài ngay khi hết ván hiện tại!`,
+              'info'
+            );
+            syncHostToGuests({ type: 'ROSTER_UPDATE' });
+            refreshAllUI();
+          } else {
+            // Ván chưa bắt đầu đánh hoặc đã kết thúc -> chia ván mới để bạn vào chơi ngay
+            clearAutoNextCountdown();
+            TLMN.UI.closeModal('result-dialog');
+            state.waitingFriendsBySeat = {};
+            initSeatsRoster(friendsBySeat);
+            startNewRound(state.roundNumber <= 1);
+          }
         }
       },
       onGuestAction: (guestSeat, msg) => {
         if (TLMN.Multiplayer.getState().mode !== 'host') return;
+        if (state.waitingFriendsBySeat[guestSeat]) {
+          // Người đang chờ ván sau vẫn có thể chat nhanh!
+          if (msg.action === 'CHAT' && msg.text) {
+            const cleanText = String(msg.text).slice(0, 48);
+            showChatBubbleOnSeat(guestSeat, cleanText);
+            TLMN.Multiplayer.broadcastChatFromHost(guestSeat, cleanText);
+          }
+          return;
+        }
         if (msg.action === 'PLAY' && Array.isArray(msg.cardPowers)) {
           executeGuestPlayOnHost(guestSeat, msg.cardPowers);
         } else if (msg.action === 'PASS') {
@@ -297,6 +504,7 @@
             executePassTurn(guestSeat);
           }
         } else if (msg.action === 'REQUEST_NEW_ROUND' && state.phase === 'FINISHED') {
+          clearAutoNextCountdown();
           startNewRound(false);
         } else if (msg.action === 'CHAT' && msg.text) {
           const cleanText = String(msg.text).slice(0, 48);
@@ -309,6 +517,9 @@
       },
       onStatusMessage: (text, isErr) => {
         updateMpLog(text, isErr);
+      },
+      onToastMessage: (text, tone) => {
+        TLMN.UI.showToast(text, tone);
       },
       onModeChanged: () => {
         refreshMultiplayerDialogUI();
@@ -353,8 +564,60 @@
     }
   }
 
+  function clearAutoNextCountdown() {
+    if (state.autoNextIntervalId) {
+      global.clearInterval(state.autoNextIntervalId);
+      state.autoNextIntervalId = null;
+    }
+    state.autoNextRemainingSec = 0;
+    const btn = document.getElementById('btn-next-round-modal');
+    if (btn) {
+      btn.textContent = 'Chia Ván Mới';
+    }
+  }
+
+  function startAutoNextCountdownIfEnabled() {
+    clearAutoNextCountdown();
+    if (!settings.autoNextRound) return;
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest') return; // Chủ bàn sẽ tự điều phối chia ván mới cho cả bàn
+
+    const tlmnView = document.getElementById('view-tlmn');
+    if (tlmnView && tlmnView.hidden) return;
+
+    const dlg = document.getElementById('result-dialog');
+    const btn = document.getElementById('btn-next-round-modal');
+    if (!dlg || !dlg.open || !btn) return;
+
+    state.autoNextRemainingSec = 4;
+    btn.textContent = `Chia Ván Mới (${state.autoNextRemainingSec}s)`;
+
+    state.autoNextIntervalId = global.setInterval(() => {
+      if (!dlg.open || state.phase !== 'FINISHED') {
+        clearAutoNextCountdown();
+        return;
+      }
+      state.autoNextRemainingSec -= 1;
+      if (state.autoNextRemainingSec <= 0) {
+        clearAutoNextCountdown();
+        TLMN.UI.closeModal('result-dialog');
+        startNewRound(false);
+      } else {
+        btn.textContent = `Chia Ván Mới (${state.autoNextRemainingSec}s)`;
+      }
+    }, 1000);
+  }
+
   function startNewRound(forceFirstGameRule) {
     clearBotTimer();
+    clearAutoNextCountdown();
+
+    // Đưa tất cả bạn bè đang chờ ở ván trước vào ghế chơi chính thức!
+    if (TLMN.Multiplayer.getState().mode === 'host') {
+      const allConnected = TLMN.Multiplayer.getConnectedFriendsBySeat();
+      state.waitingFriendsBySeat = {};
+      initSeatsRoster(allConnected);
+    }
 
     if (forceFirstGameRule) {
       state.isFirstRoundOfSession = true;
@@ -378,7 +641,6 @@
     state.selectedPowers.clear();
     state.hintIndex = 0;
 
-    // Xác định ai đi trước: Ván đầu tiên (hoặc chưa có người thắng trước) -> Người giữ 3 Bích đánh trước và phải đánh kèm 3 Bích
     if (state.isFirstRoundOfSession || state.lastWinnerSeat < 0 || state.lastWinnerSeat > 3) {
       state.currentTurnSeat = TLMN.Rules.findThreeSpadesHolder(state.hands);
       state.mustIncludeThreeSpades = true;
@@ -390,14 +652,12 @@
     TLMN.Audio.play('shuffle');
     refreshAllUI();
 
-    // Đồng bộ chia bài cho bạn bè
     syncHostToGuests({ type: 'DEAL' });
 
     TLMN.Effects.animateDeal(() => {
       state.phase = 'PLAYING';
       refreshAllUI();
 
-      // Kiểm tra Tới Trắng ngay sau khi chia bài!
       const instantWinner = findInstantWinnerSeat();
       if (instantWinner) {
         handleInstantWin(instantWinner.seat, instantWinner.info);
@@ -433,7 +693,6 @@
     TLMN.Voice.speakSequence({ key: 'instant_win', text: 'Tới trắng!' }, winner.voiceProfile);
     TLMN.Effects.showCenterBanner('TỚI TRẮNG!', `${winner.name}: ${winInfo.title} (${winInfo.detail})`, 'instant-win');
 
-    // Tính điểm vui Tới Trắng (+26 điểm mỗi nhà thua)
     const deltas = [0, 0, 0, 0];
     let totalGain = 0;
     for (let s = 0; s < 4; s++) {
@@ -462,6 +721,7 @@
 
     global.setTimeout(() => {
       TLMN.UI.showRoundResultDialog(summary);
+      startAutoNextCountdownIfEnabled();
     }, 1150);
   }
 
@@ -470,6 +730,7 @@
   function handleHumanPlayClick() {
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest') {
+      if (guestViewSnapshot && guestViewSnapshot.isWaitingNextRound) return;
       const powers = Array.from(state.selectedPowers);
       if (powers.length === 0) return;
       TLMN.Multiplayer.sendToHost({
@@ -491,7 +752,6 @@
 
     if (!check.ok) return;
 
-    // Đo vị trí thực của các lá bài đang nhô lên để bay mượt vào giữa bàn
     const selectedDomNodes = Array.from(
       document.querySelectorAll('#player-hand .playing-card.is-selected')
     );
@@ -520,6 +780,7 @@
   function handleHumanPassClick() {
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest') {
+      if (guestViewSnapshot && guestViewSnapshot.isWaitingNextRound) return;
       TLMN.Multiplayer.sendToHost({ type: 'PLAYER_ACTION', action: 'PASS' });
       state.selectedPowers.clear();
       return;
@@ -530,9 +791,6 @@
     executePassTurn(0);
   }
 
-  /**
-   * Thực thi một nước đánh hợp lệ từ ghế `seat`
-   */
   function executePlayCards(seat, combo, sourceRects) {
     clearBotTimer();
 
@@ -540,7 +798,6 @@
     const victimSeat = state.lastActorSeat;
     const prevTarget = state.currentCombo;
 
-    // 1. Trừ bài khỏi tay người đánh & ghi vào lịch sử bài đã ra công khai
     const playedPowers = new Set(combo.cards.map((c) => c.power));
     state.hands[seat] = state.hands[seat].filter((c) => !playedPowers.has(c.power));
     state.cardsPlayedCount[seat] += combo.length;
@@ -553,12 +810,10 @@
     state.declinedNoRoundChop.clear();
     state.hintIndex = 0;
 
-    // Nếu người này dùng Bốn đôi thông nhảy vào chặt không cần vòng -> phục hồi quyền trong vòng cho họ
     state.passedInTrick[seat] = false;
 
     const remainingCount = state.hands[seat].length;
 
-    // 2. Xử lý sự kiện CHẶT HEO / CHẶT ĐÔI HEO / CHẶT CHỒNG
     let chopPoints = 0;
     if (combo.isChop && victimSeat >= 0 && victimSeat !== seat && prevTarget) {
       if (combo.chopType === 'CHOP_PIG') {
@@ -588,7 +843,6 @@
       state.seats[victimSeat].funScore -= chopPoints;
     }
 
-    // 3. Cập nhật giao diện bàn & chạy hiệu ứng bay bài + âm thanh + giọng đọc!
     refreshAllUI();
     const mySeat = getMySeatIndex();
     const visualPos = TLMN.UI.seatToVisualPos(seat, mySeat);
@@ -596,7 +850,6 @@
 
     triggerPlayFeedback(visualPos, actor, combo, remainingCount);
 
-    // 4. Kiểm tra người đánh vừa HẾT BÀI (TỚI!)
     if (remainingCount === 0) {
       state.finishOrder.push(seat);
       const shouldEndImmediately =
@@ -608,7 +861,6 @@
       }
     }
 
-    // 5. Chuyển lượt sang người tiếp theo (ngược chiều kim đồng hồ: 0 -> 1 -> 2 -> 3 -> 0)
     advanceToNextTurn(seat);
 
     syncHostToGuests({
@@ -624,11 +876,7 @@
     scheduleBotIfNeeded();
   }
 
-  /**
-   * Phát Âm Thanh + Giọng Đọc Bài + Hiệu Ứng Chữ Nổi đồng bộ cho nước đánh
-   */
   function triggerPlayFeedback(visualPos, actor, combo, remainingCount) {
-    // 1. Hiệu ứng âm thanh & banner chữ nổi
     if (combo.isChop) {
       TLMN.Audio.play('chop');
       const subLabel =
@@ -656,7 +904,6 @@
       TLMN.Effects.showSpeechBubble(visualPos, combo.spokenText, '');
     }
 
-    // 2. Chuỗi giọng đọc tiếng Việt (KHÔNG chồng chéo: nối câu chính -> câu trạng thái nếu hết bài / còn 1 lá)
     const speechChain = [];
     if (combo.isChop) {
       if (combo.chopType === 'CHOP_PAIR_PIG') {
@@ -679,14 +926,10 @@
     TLMN.Voice.speakSequence(speechChain, actor.voiceProfile);
   }
 
-  /**
-   * Thực thi Bỏ Lượt cho ghế `seat`
-   */
   function executePassTurn(seat) {
     clearBotTimer();
     const actor = state.seats[seat];
 
-    // Phân biệt "Không có!" (không có bài nào đỡ nổi) và "Bỏ!" (có bài đỡ nhưng chủ động nhịn giữ bài)
     const possibleMoves = TLMN.Rules.generateValidMoves(state.hands[seat], state.currentCombo, {
       hasPassedInTrick: state.passedInTrick[seat],
       mustIncludeThreeSpades: false
@@ -694,7 +937,6 @@
     const hadNoValidCard = possibleMoves.length === 0;
 
     if (state.passedInTrick[seat]) {
-      // Người này đã bỏ lượt trước đó, được hỏi quyền chặt Bốn đôi thông không cần vòng nhưng từ chối chặt
       state.declinedNoRoundChop.add(seat);
     } else {
       state.passedInTrick[seat] = true;
@@ -721,33 +963,26 @@
     scheduleBotIfNeeded();
   }
 
-  /**
-   * Tìm người kế tiếp hợp lệ trong vòng, hoặc kết thúc vòng (dọn bàn, mở vòng mới)
-   */
   function advanceToNextTurn(fromSeat) {
     const ownerSeat = state.lastActorSeat;
 
     for (let step = 1; step <= 4; step++) {
       const candidateSeat = (fromSeat + step) % 4;
 
-      // Nếu đã quay trọn một vòng về lại chính người đánh bộ bài cuối cùng trên bàn -> Kết thúc vòng!
       if (candidateSeat === ownerSeat) {
         startFreshTrickFromOwner(ownerSeat);
         return;
       }
 
-      // Bỏ qua ghế đã đánh hết sạch bài
       if (state.hands[candidateSeat].length === 0) {
         continue;
       }
 
-      // Ghế chưa bỏ lượt trong vòng này -> Tới lượt bình thường
       if (!state.passedInTrick[candidateSeat]) {
         state.currentTurnSeat = candidateSeat;
         return;
       }
 
-      // Đặc quyền Tiến Lên Miền Nam: Đã bỏ lượt nhưng cầm BỐN ĐÔI THÔNG và trên bàn là Heo/Hàng!
       if (
         !state.declinedNoRoundChop.has(candidateSeat) &&
         TLMN.Rules.canChopOutOfTurnOrder(state.hands[candidateSeat], state.currentCombo)
@@ -757,7 +992,6 @@
       }
     }
 
-    // Phòng hờ trường hợp người đánh cuối đã Tới hết bài và tất cả người còn lại đều bỏ lượt (Luật Hưởng Sái)
     startFreshTrickFromOwner(ownerSeat);
   }
 
@@ -772,7 +1006,6 @@
       return;
     }
 
-    // Luật Hưởng Sái: Người đánh lá cuối đã Tới hết bài -> người còn bài kế tiếp ngược kim đồng hồ được mở vòng mới
     for (let step = 1; step <= 4; step++) {
       const next = (ownerSeat + step) % 4;
       if (state.hands[next].length > 0) {
@@ -792,7 +1025,6 @@
     const firstWinnerSeat = state.finishOrder[0];
     state.lastWinnerSeat = firstWinnerSeat;
 
-    // Gán thứ hạng cho các người chơi còn lại nếu chơi Xếp Hạng
     if (settings.ruleSet === 'xep_hang') {
       for (let s = 0; s < 4; s++) {
         if (!state.finishOrder.includes(s)) {
@@ -807,7 +1039,6 @@
     let anyCong = false;
 
     if (settings.ruleSet === 'nhat_an_tat') {
-      // Đếm lá + Thối heo / Thối hàng / Cóng chuẩn kiểu BigMax
       let winnerGain = 0;
       for (let s = 0; s < 4; s++) {
         if (s === firstWinnerSeat) {
@@ -834,7 +1065,6 @@
       }
       deltas[firstWinnerSeat] += winnerGain;
     } else {
-      // Chế độ Xếp Hạng Truyền Thống: Nhất +15, Nhì +5, Ba -5, Bét -15 (kèm xét thối bài của người Về Bét)
       const rankScores = [15, 5, -5, -15];
       const rankNames = ['TỚI NHẤT', 'VỀ NHÌ', 'VỀ BA', 'VỀ BÉT'];
       state.finishOrder.forEach((seatIdx, orderIdx) => {
@@ -899,6 +1129,7 @@
 
     global.setTimeout(() => {
       TLMN.UI.showRoundResultDialog(summary);
+      startAutoNextCountdownIfEnabled();
     }, 1150);
   }
 
@@ -918,7 +1149,7 @@
   function scheduleBotIfNeeded() {
     clearBotTimer();
     const tlmnView = document.getElementById('view-tlmn');
-    if (tlmnView && tlmnView.hidden) return; // Đang mở sảnh Cờ Caro -> tạm dừng Bot đánh bài
+    if (tlmnView && tlmnView.hidden) return;
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest') return;
     if (state.phase !== 'PLAYING') return;
@@ -938,7 +1169,6 @@
   function runBotTurn(botSeat) {
     if (state.phase !== 'PLAYING' || state.currentTurnSeat !== botSeat) return;
 
-    // CHỈ truyền bản sao lá bài riêng của Bot này và thông tin công khai trên bàn (chống nhìn trộm bài 100%)
     const isolatedBotHand = state.hands[botSeat].map((c) => Object.assign({}, c));
     const opponentCardCounts = [
       state.hands[(botSeat + 1) % 4].length,
@@ -963,10 +1193,11 @@
     }
   }
 
-  // ================= NÚT GỢI Ý & SẮP XẾP =================
+  // ================= NÚT GỢI Ý, SẮP XẾP & BẤM ĐÚP CHỌN BỘ =================
 
   function handleHintClick() {
     const myHand = getLocalPlayerHand();
+    if (myHand.length === 0) return;
     const targetCombo = getLocalCurrentCombo();
     const hasPassed = getLocalHasPassed();
     const must3S = getLocalMustInclude3Spades();
@@ -980,13 +1211,49 @@
 
     if (suggestions.length === 0) {
       state.selectedPowers.clear();
-      refreshAllUI('Bạn không có tổ hợp nào lớn hơn bài trên bàn. Hãy bấm Bỏ lượt!', 'invalid');
+      refreshAllUI('Bạn không có tổ hợp nào lớn hơn bài trên bàn. Hãy bấm Bỏ lượt (B)!', 'invalid');
       return;
     }
 
     const pick = suggestions[state.hintIndex % suggestions.length];
     state.hintIndex = (state.hintIndex + 1) % suggestions.length;
     state.selectedPowers = new Set(pick.cards.map((c) => c.power));
+    refreshAllUI();
+  }
+
+  function handleDoubleClickCard(anchorCard) {
+    const myHand = getLocalPlayerHand();
+    if (!anchorCard || myHand.length === 0) return;
+
+    const targetCombo = getLocalCurrentCombo();
+    const hasPassed = getLocalHasPassed();
+    const must3S = getLocalMustInclude3Spades();
+
+    const candidates = TLMN.Bot.findSmartCombosForCard(myHand, anchorCard, targetCombo, {
+      hasPassedInTrick: hasPassed,
+      mustIncludeThreeSpades: must3S
+    });
+
+    if (candidates.length === 0) return;
+
+    const curSig = Array.from(state.selectedPowers)
+      .sort((a, b) => a - b)
+      .join(',');
+
+    let chosen = candidates[0];
+    for (let i = 0; i < candidates.length; i++) {
+      const sig = candidates[i].cards
+        .map((c) => c.power)
+        .sort((a, b) => a - b)
+        .join(',');
+      if (sig === curSig) {
+        chosen = candidates[(i + 1) % candidates.length];
+        break;
+      }
+    }
+
+    TLMN.Audio.play('click');
+    state.selectedPowers = new Set(chosen.cards.map((c) => c.power));
     refreshAllUI();
   }
 
@@ -1014,31 +1281,36 @@
   function syncHostToGuests(eventPayload) {
     if (TLMN.Multiplayer.getState().mode !== 'host') return;
 
-    TLMN.Multiplayer.syncStateFromHost((guestSeat) => ({
-      yourSeat: guestSeat,
-      yourHandPowers: state.hands[guestSeat].map((c) => c.power),
-      phase: state.phase,
-      roundNumber: state.roundNumber,
-      currentTurnSeat: state.currentTurnSeat,
-      mustIncludeThreeSpades: state.mustIncludeThreeSpades,
-      currentComboPowers: state.currentCombo ? state.currentCombo.cards.map((c) => c.power) : null,
-      previousComboPowers: state.previousCombo ? state.previousCombo.cards.map((c) => c.power) : null,
-      lastActorSeat: state.lastActorSeat,
-      difficulty: settings.difficulty,
-      ruleSet: settings.ruleSet,
-      seats: state.seats.map((s, idx) => ({
-        seat: idx,
-        name: s.name,
-        avatar: s.avatar,
-        isBot: s.isBot,
-        funScore: s.funScore,
-        voiceProfile: s.voiceProfile,
-        cardCount: state.hands[idx].length,
-        hasPassed: state.passedInTrick[idx],
-        finishRank: state.finishOrder.indexOf(idx) + 1
-      })),
-      event: eventPayload || null
-    }));
+    TLMN.Multiplayer.syncStateFromHost((guestSeat) => {
+      const isWaiting = Boolean(state.waitingFriendsBySeat[guestSeat]);
+      return {
+        yourSeat: guestSeat,
+        isWaitingNextRound: isWaiting,
+        yourHandPowers: isWaiting ? [] : state.hands[guestSeat].map((c) => c.power),
+        phase: state.phase,
+        roundNumber: state.roundNumber,
+        currentTurnSeat: state.currentTurnSeat,
+        mustIncludeThreeSpades: state.mustIncludeThreeSpades,
+        currentComboPowers: state.currentCombo ? state.currentCombo.cards.map((c) => c.power) : null,
+        previousComboPowers: state.previousCombo ? state.previousCombo.cards.map((c) => c.power) : null,
+        lastActorSeat: state.lastActorSeat,
+        difficulty: settings.difficulty,
+        ruleSet: settings.ruleSet,
+        seats: state.seats.map((s, idx) => ({
+          seat: idx,
+          name: s.name,
+          avatar: s.avatar,
+          isBot: s.isBot,
+          waitingHumanName: state.waitingFriendsBySeat[idx] ? state.waitingFriendsBySeat[idx].name : '',
+          funScore: s.funScore,
+          voiceProfile: s.voiceProfile,
+          cardCount: state.hands[idx].length,
+          hasPassed: state.passedInTrick[idx],
+          finishRank: state.finishOrder.indexOf(idx) + 1
+        })),
+        event: eventPayload || null
+      };
+    });
   }
 
   function applyGuestSnapshot(snap) {
@@ -1054,6 +1326,7 @@
 
     guestViewSnapshot = {
       yourSeat: snap.yourSeat,
+      isWaitingNextRound: Boolean(snap.isWaitingNextRound),
       yourHand:
         state.sortMode === 'group'
           ? TLMN.Rules.sortCardsByGroup(myHandCards)
@@ -1070,7 +1343,6 @@
       seats: snap.seats
     };
 
-    // Loại bỏ lá đã không còn trên tay khỏi selectedPowers
     const handPowerSet = new Set(snap.yourHandPowers || []);
     for (const p of Array.from(state.selectedPowers)) {
       if (!handPowerSet.has(p)) state.selectedPowers.delete(p);
@@ -1078,7 +1350,6 @@
 
     refreshAllUI();
 
-    // Tái hiện âm thanh, giọng đọc và hiệu ứng cho máy Khách
     const ev = snap.event;
     if (!ev) return;
 
@@ -1105,7 +1376,9 @@
       const hydratedRows = ev.summary.rows.map((r) => ({
         name: r.name,
         statusLabel: r.statusLabel,
-        remainingCards: (r.remainingCards || []).map((c) => TLMN.Rules.cardFromPower(c.power)),
+        remainingCards: (r.remainingCards || []).map((c) =>
+          TLMN.Rules.cardFromPower(typeof c === 'number' ? c : c.power)
+        ),
         notesText: r.notesText,
         deltaScore: r.deltaScore
       }));
@@ -1129,7 +1402,9 @@
       const hydratedRows = ev.summary.rows.map((r) => ({
         name: r.name,
         statusLabel: r.statusLabel,
-        remainingCards: (r.remainingCards || []).map((c) => TLMN.Rules.cardFromPower(c.power)),
+        remainingCards: (r.remainingCards || []).map((c) =>
+          TLMN.Rules.cardFromPower(typeof c === 'number' ? c : c.power)
+        ),
         notesText: r.notesText,
         deltaScore: r.deltaScore
       }));
@@ -1169,11 +1444,73 @@
     return state.mustIncludeThreeSpades;
   }
 
+  /**
+   * Dựng danh sách người đang ở trong phòng để hiển thị trực tiếp trên bàn chơi (Mục #9)
+   */
+  function buildLiveRoomBarData(mp, seatsForView, mySeat) {
+    if (mp.mode === 'solo') return { mode: 'solo' };
+
+    const members = [];
+    let botCount = 0;
+
+    for (let idx = 0; idx < 4; idx++) {
+      const s = seatsForView[idx];
+      if (!s) continue;
+
+      if (idx === 0) {
+        members.push({
+          name: s.name,
+          isHost: true,
+          isMe: mySeat === 0,
+          isWaiting: false,
+          isBot: false
+        });
+      } else if (s.waitingHumanName) {
+        members.push({
+          name: s.waitingHumanName,
+          isHost: false,
+          isMe: mySeat === idx,
+          isWaiting: true,
+          isBot: false
+        });
+        botCount++;
+      } else if (!s.isBot) {
+        members.push({
+          name: s.name,
+          isHost: false,
+          isMe: mySeat === idx,
+          isWaiting: false,
+          isBot: false
+        });
+      } else {
+        botCount++;
+      }
+    }
+
+    if (botCount > 0) {
+      members.push({
+        name: `${botCount} Bot`,
+        isHost: false,
+        isMe: false,
+        isWaiting: false,
+        isBot: true
+      });
+    }
+
+    return {
+      mode: mp.mode,
+      connectionState: mp.connectionState,
+      roomCode: mp.roomCode,
+      members
+    };
+  }
+
   function refreshAllUI(overrideFeedbackText, overrideTone) {
     const mp = TLMN.Multiplayer.getState();
     const isGuest = mp.mode === 'guest' && guestViewSnapshot;
 
     const mySeat = isGuest ? guestViewSnapshot.yourSeat : 0;
+    const isWaitingGuest = Boolean(isGuest && guestViewSnapshot.isWaitingNextRound);
     const phase = isGuest ? guestViewSnapshot.phase : state.phase;
     const currentTurnSeat = isGuest ? guestViewSnapshot.currentTurnSeat : state.currentTurnSeat;
     const roundNumber = isGuest ? guestViewSnapshot.roundNumber : state.roundNumber;
@@ -1185,12 +1522,17 @@
 
     const diffNames = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
     const seatsForView = isGuest
-      ? guestViewSnapshot.seats
+      ? guestViewSnapshot.seats.map((s, idx) =>
+          Object.assign({}, s, {
+            waitingNextRound: idx === mySeat && isWaitingGuest
+          })
+        )
       : state.seats.map((s, idx) => ({
           seat: idx,
           name: s.name,
           avatar: s.avatar,
           isBot: s.isBot,
+          waitingHumanName: state.waitingFriendsBySeat[idx] ? state.waitingFriendsBySeat[idx].name : '',
           funScore: s.funScore,
           voiceProfile: s.voiceProfile,
           cardCount: state.hands[idx].length,
@@ -1210,23 +1552,39 @@
       roomCode: mp.roomCode
     });
 
+    TLMN.UI.renderLiveRoomBar(buildLiveRoomBarData(mp, seatsForView, mySeat));
+
     const myHand = getLocalPlayerHand();
-    TLMN.UI.renderPlayerHand(myHand, state.selectedPowers, (card) => {
-      TLMN.Audio.play('click');
-      if (state.selectedPowers.has(card.power)) {
-        state.selectedPowers.delete(card.power);
-      } else {
-        state.selectedPowers.add(card.power);
+    TLMN.UI.renderPlayerHand(myHand, state.selectedPowers, {
+      onToggleCard: (card) => {
+        TLMN.Audio.play('click');
+        if (state.selectedPowers.has(card.power)) {
+          state.selectedPowers.delete(card.power);
+        } else {
+          state.selectedPowers.add(card.power);
+        }
+        refreshAllUI();
+      },
+      onSetCardSelected: (power, shouldSelect) => {
+        const changed = shouldSelect
+          ? !state.selectedPowers.has(power)
+          : state.selectedPowers.has(power);
+        if (!changed) return;
+        if (shouldSelect) state.selectedPowers.add(power);
+        else state.selectedPowers.delete(power);
+        TLMN.Audio.play('click');
+        refreshAllUI();
+      },
+      onDoubleClickCard: (card) => {
+        handleDoubleClickCard(card);
       }
-      refreshAllUI();
     });
 
     const lastActorName =
       lastActorSeat >= 0 && seatsForView[lastActorSeat] ? seatsForView[lastActorSeat].name : '';
     TLMN.UI.renderCenterTable(curCombo, prevCombo, lastActorName);
 
-    // Tính toán trạng thái nút bấm & thanh gợi ý hợp lệ
-    const isMyTurn = phase === 'PLAYING' && currentTurnSeat === mySeat;
+    const isMyTurn = !isWaitingGuest && phase === 'PLAYING' && currentTurnSeat === mySeat;
     const selectedCards = myHand.filter((c) => state.selectedPowers.has(c.power));
     const hasPassed = getLocalHasPassed();
     const must3S = getLocalMustInclude3Spades();
@@ -1235,7 +1593,9 @@
     let feedbackText = '';
     let feedbackTone = 'neutral';
 
-    if (phase === 'DEALING') {
+    if (isWaitingGuest) {
+      feedbackText = 'Bạn đã vào phòng! Đang chờ ván hiện tại kết thúc để chia bài cho bạn...';
+    } else if (phase === 'DEALING') {
       feedbackText = 'Đang xào và chia bài 52 lá...';
     } else if (phase === 'FINISHED') {
       feedbackText = 'Ván bài đã kết thúc — Bấm Chơi lại để chia ván mới!';
@@ -1244,15 +1604,15 @@
         if (must3S) {
           feedbackText = 'Lượt của bạn: Mở ván đầu tiên (bắt buộc chọn bộ có lá 3♠)';
         } else if (!curCombo) {
-          feedbackText = 'Lượt của bạn: Mở vòng mới tự do!';
+          feedbackText = 'Lượt của bạn: Mở vòng mới tự do! (Đúp lá bài để chọn nhanh cả bộ)';
         } else if (hasPassed) {
-          feedbackText = 'Đặc quyền Bốn đôi thông: Bạn có thể chặt không cần vòng hoặc Bỏ lượt!';
+          feedbackText = 'Đặc quyền Bốn đôi thông: Bạn có thể chặt không cần vòng hoặc Bỏ lượt (B)!';
         } else {
-          feedbackText = 'Lượt của bạn: Chọn tổ hợp lớn hơn để đánh hoặc bấm Bỏ lượt';
+          feedbackText = 'Lượt của bạn: Chọn bài lớn hơn để đánh (Enter) hoặc Bỏ lượt (B)';
         }
       } else {
         const activeName = seatsForView[currentTurnSeat] ? seatsForView[currentTurnSeat].name : '';
-        feedbackText = `Đang tới lượt của ${activeName}... (Bạn có thể xếp hoặc chọn bài trước)`;
+        feedbackText = `Đang tới lượt của ${activeName}... (Lướt chuột hoặc bấm đúp để chọn bài trước)`;
       }
     } else {
       const analyzed = TLMN.Rules.analyzeCombo(selectedCards);
@@ -1268,8 +1628,8 @@
           canPlay = true;
           feedbackTone = 'valid';
           feedbackText = beatCheck.isChop
-            ? `Sẵn sàng CHẶT HÀNG: ${analyzed.spokenText}`
-            : `Hợp lệ để đánh: ${analyzed.spokenText}`;
+            ? `Sẵn sàng CHẶT HÀNG: ${analyzed.spokenText} (Nhấn Enter để chặt!)`
+            : `Hợp lệ để đánh: ${analyzed.spokenText} (Nhấn Enter / Space)`;
         } else {
           feedbackTone = 'invalid';
           feedbackText = `${analyzed.spokenText} — ${beatCheck.reason}`;
@@ -1291,7 +1651,7 @@
       canPass: isMyTurn && Boolean(curCombo),
       canHint: isMyTurn && myHand.length > 0,
       canSort: myHand.length > 1,
-      canRestart: phase !== 'DEALING' && (mp.mode !== 'guest' || phase === 'FINISHED')
+      canRestart: !isWaitingGuest && phase !== 'DEALING' && (mp.mode !== 'guest' || phase === 'FINISHED')
     });
   }
 
@@ -1302,6 +1662,8 @@
     document.getElementById('set-voice').checked = Boolean(settings.voiceEnabled);
     document.getElementById('set-sfx').checked = Boolean(settings.sfxEnabled);
     document.getElementById('set-bgm').checked = Boolean(settings.bgmEnabled);
+    const autoNextEl = document.getElementById('set-auto-next');
+    if (autoNextEl) autoNextEl.checked = Boolean(settings.autoNextRound);
     document.getElementById('set-volume').value = String(Math.round(settings.masterVolume * 100));
     document.getElementById('set-volume-label').textContent = `${Math.round(settings.masterVolume * 100)}%`;
     document.getElementById('set-voice-gender').value = settings.playerVoiceGender;
@@ -1316,6 +1678,8 @@
     settings.voiceEnabled = document.getElementById('set-voice').checked;
     settings.sfxEnabled = document.getElementById('set-sfx').checked;
     settings.bgmEnabled = document.getElementById('set-bgm').checked;
+    const autoNextEl = document.getElementById('set-auto-next');
+    if (autoNextEl) settings.autoNextRound = autoNextEl.checked;
     const volPct = Number(document.getElementById('set-volume').value) || 0;
     settings.masterVolume = Math.max(0, Math.min(1, volPct / 100));
     document.getElementById('set-volume-label').textContent = `${volPct}%`;
@@ -1369,7 +1733,6 @@
     logEl.classList.toggle('is-error', Boolean(isError));
   }
 
-  // Khởi động khi DOM sẵn sàng
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
@@ -1378,7 +1741,10 @@
 
   TLMN.Game = {
     startNewRound,
-    pauseForPortalSwitch: clearBotTimer,
+    pauseForPortalSwitch: () => {
+      clearBotTimer();
+      clearAutoNextCountdown();
+    },
     resumeFromPortalSwitch: () => {
       refreshAllUI();
       scheduleBotIfNeeded();

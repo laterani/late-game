@@ -50,6 +50,28 @@
   }
 
   /**
+   * Phân loại tên giọng đọc tiếng Việt chính xác (tránh nhầm "Vietnamese" với "Nam" hoặc "Female" với "Male")
+   */
+  function classifyVietnameseVoiceGender(rawName) {
+    const name = String(rawName || '');
+    if (
+      /\bhoaimy\b|\bhoài my\b|\blinh\b|\bfemale\b|\bgiọng nữ\b|google tiếng việt|google vietnamese|vi-vn-(?:standard|wavenet|neural2)-[ac]\b/i.test(
+        name
+      )
+    ) {
+      return 'female';
+    }
+    if (
+      /\bnamminh\b|\bnam minh\b|\bmicrosoft an\b|\ban\b|\bmale\b|\bgiọng nam\b|vi-vn-(?:standard|wavenet|neural2)-[bd]\b/i.test(
+        name
+      )
+    ) {
+      return 'male';
+    }
+    return 'unknown';
+  }
+
+  /**
    * Quét và phân loại giọng đọc tiếng Việt Nam & Nữ trong trình duyệt
    */
   function refreshSpeechVoices() {
@@ -65,18 +87,29 @@
 
     anyViVoice = viVoices[0] || null;
 
-    // Nhận diện giọng Nam tiếng Việt (Microsoft An, NamMinh, v.v.)
+    const explicitMales = viVoices.filter((v) => classifyVietnameseVoiceGender(v.name) === 'male');
+    const explicitFemales = viVoices.filter((v) => classifyVietnameseVoiceGender(v.name) === 'female');
+
     maleViVoice =
-      viVoices.find((v) => /namminh|\ban\b|male|nam/i.test(v.name)) ||
+      explicitMales[0] ||
+      viVoices.find((v) => !explicitFemales.includes(v)) ||
       viVoices[0] ||
       null;
 
-    // Nhận diện giọng Nữ tiếng Việt (HoaiMy, Google Tiếng Việt, Linh, v.v.)
     femaleViVoice =
-      viVoices.find((v) => /hoaimy|google|linh|female|nữ|nu/i.test(v.name)) ||
+      explicitFemales[0] ||
       viVoices.find((v) => v !== maleViVoice) ||
       viVoices[0] ||
       null;
+  }
+
+  function shouldTryPrebuiltMp3(gender, clipKey) {
+    if (!clipKey || !TLMN.VoiceManifest) return false;
+    const flags = TLMN.VoiceManifest.HAS_PREBUILT_MP3;
+    if (flags && flags[gender]) return true;
+    const list = TLMN.VoiceManifest.AVAILABLE_MP3_KEYS;
+    if (list && Array.isArray(list[gender]) && list[gender].includes(clipKey)) return true;
+    return false;
   }
 
   /**
@@ -151,8 +184,8 @@
         return;
       }
 
-      // 2. Kiểm tra file MP3 thu sẵn tại assets/voices/<gender>/<clipKey>.mp3
-      if (clipKey && mp3Availability.get(fullKey) !== 'missing') {
+      // 2. Kiểm tra file MP3 thu sẵn tại assets/voices/<gender>/<clipKey>.mp3 (chỉ thử khi đã bật cờ có MP3)
+      if (shouldTryPrebuiltMp3(gender, clipKey) && mp3Availability.get(fullKey) !== 'missing') {
         const mp3Path = `assets/voices/${gender}/${clipKey}.mp3`;
         playHtmlAudioUrl(mp3Path, profile, token).then((result) => {
           if (result === 'played') {
@@ -372,6 +405,7 @@
     saveCustomClip,
     deleteCustomClip,
     hasCustomClip,
-    getStatusSummary
+    getStatusSummary,
+    classifyVietnameseVoiceGender
   };
 })(window);

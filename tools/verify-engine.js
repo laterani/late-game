@@ -11,9 +11,10 @@ require('../js/constants.js');
 require('../assets/voices/voice-manifest.js');
 require('../js/rules.js');
 require('../js/bot.js');
+require('../js/voice.js');
 require('../js/caro.js');
 
-const { Rules, Bot, VoiceManifest, Constants, Caro } = global.TLMN;
+const { Rules, Bot, Voice, VoiceManifest, Constants, Caro } = global.TLMN;
 const { COMBO_TYPES } = Constants;
 
 function card(code) {
@@ -241,7 +242,33 @@ assert(winMove === 24 || winMove === 94, 'AI Caro phải đánh nước thắng 
 b15[winMove] = 'O';
 assert.strictEqual(Caro.checkWinAt(b15, 15, 5, winMove).isWin, true);
 
-console.log('8. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
+console.log('8. Kiểm tra phân loại giọng Nam/Nữ, cờ MP3 0ms và bấm đúp chọn nhanh tổ hợp...');
+assert.strictEqual(
+  Voice.classifyVietnameseVoiceGender('Microsoft HoaiMy Online (Natural) - Vietnamese (Vietnam)'),
+  'female'
+);
+assert.strictEqual(Voice.classifyVietnameseVoiceGender('Samsung Vietnamese Female'), 'female');
+assert.strictEqual(Voice.classifyVietnameseVoiceGender('Google Tiếng Việt'), 'female');
+assert.strictEqual(
+  Voice.classifyVietnameseVoiceGender('Microsoft NamMinh Online (Natural) - Vietnamese (Vietnam)'),
+  'male'
+);
+assert.strictEqual(Voice.classifyVietnameseVoiceGender('Microsoft An - Vietnamese (Vietnam)'), 'male');
+assert.strictEqual(Voice.classifyVietnameseVoiceGender('Samsung Vietnamese Male'), 'male');
+assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.male, false);
+assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.female, false);
+
+// Kiểm tra bấm đúp lá 8 tự chọn cả Sảnh hoặc Đôi chứa lá 8
+const testHand = cards('3S 7C 8D 9H JS JC 2H');
+const smartLead = Bot.findSmartCombosForCard(testHand, card('8D'), null, {});
+assert(smartLead.length > 0 && smartLead[0].length === 3, 'Đúp vào lá 8 trong sảnh 7-8-9 phải chọn cả sảnh 3 lá!');
+const smartBeatPair = Bot.findSmartCombosForCard(testHand, card('JS'), Rules.analyzeCombo(cards('5S 5D')), {});
+assert(
+  smartBeatPair.length > 0 && smartBeatPair[0].type === COMBO_TYPES.PAIR,
+  'Đúp vào lá J khi bàn đang đánh Đôi 5 phải chọn ngay Đôi J!'
+);
+
+console.log('9. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');
 const rootDir = path.join(__dirname, '..');
