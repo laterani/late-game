@@ -37,6 +37,9 @@
     winningCells: [],
     scores: { X: 0, O: 0 },
     botDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
+    firstTurnPolicy: 'X',    // 'X' | 'O' | 'alternate'
+    nextAlternatingStarter: 'X',
+    highlightLastMove: true,
     botTimer: null,
 
     // Trạng thái Online (Hỗ trợ cả Socket.io của caro-multiplayer-game và P2P serverless)
@@ -61,11 +64,35 @@
     if (initialized) return;
     initialized = true;
 
+    loadSavedCaroPreferences();
     tryAutoLoadSocketIo();
     bindPortalTabs();
     bindCaroControls();
     resetLocalOrBotBoard(true);
     checkUrlCaroParams();
+  }
+
+  function loadSavedCaroPreferences() {
+    if (!TLMN.Storage) return;
+    const saved = TLMN.Storage.loadSettings();
+    if (BOARD_CONFIGS[saved.caroBoardSize]) {
+      state.boardSize = saved.caroBoardSize;
+      state.winCondition = BOARD_CONFIGS[saved.caroBoardSize].winCondition;
+    }
+    if (['easy', 'medium', 'hard'].includes(saved.caroBotDifficulty)) {
+      state.botDifficulty = saved.caroBotDifficulty;
+    }
+    if (['X', 'O', 'alternate'].includes(saved.caroFirstTurn)) {
+      state.firstTurnPolicy = saved.caroFirstTurn;
+    }
+    state.highlightLastMove = saved.caroHighlightLast !== false;
+  }
+
+  function persistCaroSettingPatch(patch) {
+    if (!TLMN.Storage) return;
+    const cur = TLMN.Storage.loadSettings();
+    Object.assign(cur, patch);
+    TLMN.Storage.saveSettings(cur);
   }
 
   /**
@@ -166,6 +193,7 @@
       sizeSelect.addEventListener('change', () => {
         const newSize = parseInt(sizeSelect.value, 10);
         if (!BOARD_CONFIGS[newSize]) return;
+        persistCaroSettingPatch({ caroBoardSize: newSize });
         if (state.playMode === 'online') {
           requestOnlineBoardSizeChange(newSize);
         } else {
@@ -181,6 +209,7 @@
     if (diffSelect) {
       diffSelect.addEventListener('change', () => {
         state.botDifficulty = diffSelect.value;
+        persistCaroSettingPatch({ caroBotDifficulty: state.botDifficulty });
         if (state.playMode === 'bot') {
           resetLocalOrBotBoard(false);
         }
@@ -294,7 +323,19 @@
     state.boardSize = cfg.size;
     state.winCondition = cfg.winCondition;
     state.board = new Array(cfg.size * cfg.size).fill('');
-    state.currentPlayer = 'X';
+
+    let starter = 'X';
+    if (state.playMode === 'bot') {
+      if (state.firstTurnPolicy === 'O') {
+        starter = 'O';
+      } else if (state.firstTurnPolicy === 'alternate') {
+        if (resetScores) state.nextAlternatingStarter = 'X';
+        starter = state.nextAlternatingStarter;
+        state.nextAlternatingStarter = starter === 'X' ? 'O' : 'X';
+      }
+    }
+
+    state.currentPlayer = starter;
     state.gameActive = true;
     state.lastMoveIndex = -1;
     state.winningCells = [];
@@ -307,6 +348,15 @@
     }
     renderBoardGrid();
     updateSidebarUI();
+
+    if (state.playMode === 'bot' && state.currentPlayer === 'O') {
+      state.botTimer = global.setTimeout(() => {
+        const botIdx = chooseBotMove(state.board, state.boardSize, state.winCondition, state.botDifficulty);
+        if (botIdx >= 0) {
+          applyLocalMove(botIdx);
+        }
+      }, 260);
+    }
   }
 
   // ================= LOGIC ĐÁNH CỜ & KIỂM TRA THẮNG 4 HƯỚNG =================
@@ -1242,7 +1292,7 @@
       const cls = ['caro-cell'];
       if (val === 'X') cls.push('x');
       else if (val === 'O') cls.push('o');
-      if (i === state.lastMoveIndex && val) cls.push('last-move');
+      if (state.highlightLastMove && i === state.lastMoveIndex && val) cls.push('last-move');
       if (winSet.has(i)) cls.push('winning');
       cell.className = cls.join(' ');
     }
@@ -1265,6 +1315,8 @@
 
     const sizeSelect = document.getElementById('caro-board-size');
     if (sizeSelect) sizeSelect.value = String(state.boardSize);
+    const diffSelect = document.getElementById('caro-bot-difficulty');
+    if (diffSelect) diffSelect.value = state.botDifficulty;
 
     // Thẻ X và O
     const cardX = document.getElementById('caro-card-x');
@@ -1328,10 +1380,67 @@
     }
   }
 
+  /**
+   * Đồng bộ cài đặt Cờ Caro khi người chơi chỉnh trong hộp thoại Cài Đặt Trò Chơi
+   */
+  function applySettings(newSettings) {
+    if (!newSettings) return;
+    let needBoardReset = false;
+
+    const nextSize = Number(newSettings.caroBoardSize);
+    if (BOARD_CONFIGS[nextSize] && nextSize !== state.boardSize) {
+      if (state.playMode === 'online') {
+        requestOnlineBoardSizeChange(nextSize);
+      } else {
+        state.boardSize = nextSize;
+        state.winCondition = BOARD_CONFIGS[nextSize].winCondition;
+        needBoardReset = true;
+      }
+    }
+
+    if (
+      ['easy', 'medium', 'hard'].includes(newSettings.caroBotDifficulty) &&
+      newSettings.caroBotDifficulty !== state.botDifficulty
+    ) {
+      state.botDifficulty = newSettings.caroBotDifficulty;
+    }
+
+    if (
+      ['X', 'O', 'alternate'].includes(newSettings.caroFirstTurn) &&
+      newSettings.caroFirstTurn !== state.firstTurnPolicy
+    ) {
+      state.firstTurnPolicy = newSettings.caroFirstTurn;
+      const hasMovesPlayed = state.board.some((c) => c !== '');
+      if (state.playMode === 'bot' && !hasMovesPlayed) {
+        needBoardReset = true;
+      }
+    }
+
+    const nextHighlight = newSettings.caroHighlightLast !== false;
+    if (nextHighlight !== state.highlightLastMove) {
+      state.highlightLastMove = nextHighlight;
+    }
+
+    if (needBoardReset && state.playMode !== 'online') {
+      resetLocalOrBotBoard(false);
+    } else {
+      renderBoardGrid();
+      updateSidebarUI();
+    }
+  }
+
+  function resetScoresFromSettings() {
+    if (state.playMode === 'online') return;
+    state.scores = { X: 0, O: 0 };
+    resetLocalOrBotBoard(false);
+  }
+
   TLMN.Caro = {
     BOARD_CONFIGS,
     switchGameView,
     joinRoomDirect,
+    applySettings,
+    resetScoresFromSettings,
     checkWinAt,
     checkDraw,
     chooseBotMove,

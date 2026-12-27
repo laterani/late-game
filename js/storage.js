@@ -46,6 +46,19 @@
         merged.ruleSet = 'nhat_an_tat';
       }
       merged.autoNextRound = typeof merged.autoNextRound === 'boolean' ? merged.autoNextRound : true;
+      if (![3, 5, 10, 15].includes(Number(merged.caroBoardSize))) {
+        merged.caroBoardSize = 10;
+      } else {
+        merged.caroBoardSize = Number(merged.caroBoardSize);
+      }
+      if (!['easy', 'medium', 'hard'].includes(merged.caroBotDifficulty)) {
+        merged.caroBotDifficulty = 'medium';
+      }
+      if (!['X', 'O', 'alternate'].includes(merged.caroFirstTurn)) {
+        merged.caroFirstTurn = 'X';
+      }
+      merged.caroHighlightLast =
+        typeof merged.caroHighlightLast === 'boolean' ? merged.caroHighlightLast : true;
       merged.playerName = String(merged.playerName || 'Đại Hiệp').trim().slice(0, 18) || 'Đại Hiệp';
       return merged;
     } catch (_) {

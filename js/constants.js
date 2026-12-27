@@ -107,7 +107,11 @@
     playerVoiceGender: 'male', // 'male' | 'female'
     botSpeed: 'normal',        // 'fast' | 'normal' | 'slow'
     difficulty: 'medium',      // 'easy' | 'medium' | 'hard'
-    ruleSet: 'nhat_an_tat'     // 'nhat_an_tat' (Đếm lá kiểu BigMax) | 'xep_hang' (Nhất-Nhì-Ba-Bét)
+    ruleSet: 'nhat_an_tat',    // 'nhat_an_tat' | 'xep_hang'
+    caroBoardSize: 10,         // 3 | 5 | 10 | 15
+    caroBotDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
+    caroFirstTurn: 'X',        // 'X' (Bạn) | 'O' (Máy) | 'alternate' (Luân phiên)
+    caroHighlightLast: true
   };
 
   const BOT_DELAY_MS = {

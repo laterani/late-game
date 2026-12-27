@@ -186,8 +186,20 @@
 
     // Các nút trên thanh Topbar
     document.getElementById('btn-open-settings').addEventListener('click', () => {
+      settings = TLMN.Storage.loadSettings();
       populateSettingsForm();
+      const caroView = document.getElementById('view-caro');
+      const activeGame = caroView && !caroView.hidden ? 'caro' : 'tlmn';
+      switchSettingsGamePane(activeGame);
       TLMN.UI.openModal('settings-dialog');
+    });
+
+    document.getElementById('set-tab-tlmn').addEventListener('click', () => {
+      switchSettingsGamePane('tlmn');
+    });
+
+    document.getElementById('set-tab-caro').addEventListener('click', () => {
+      switchSettingsGamePane('caro');
     });
 
     document.getElementById('btn-open-rules').addEventListener('click', () => {
@@ -246,6 +258,14 @@
         s.funScore = stats.funScores[idx];
       });
       refreshAllUI();
+      TLMN.UI.showToast('Đã đặt lại điểm vui Tiến Lên về 1000!', 'info');
+    });
+
+    document.getElementById('btn-reset-caro-scores').addEventListener('click', () => {
+      if (TLMN.Caro && typeof TLMN.Caro.resetScoresFromSettings === 'function') {
+        TLMN.Caro.resetScoresFromSettings();
+        TLMN.UI.showToast('Đã đặt lại tỷ số Cờ Caro về 0 - 0!', 'info');
+      }
     });
 
     // Các nút trong hộp thoại Chơi Cùng Bạn
@@ -1773,19 +1793,43 @@
 
   // ================= HỘP THOẠI CÀI ĐẶT & PHÒNG BẠN BÈ =================
 
+  function switchSettingsGamePane(gameKey) {
+    const isCaro = gameKey === 'caro';
+    const paneTlmn = document.getElementById('settings-pane-tlmn');
+    const paneCaro = document.getElementById('settings-pane-caro');
+    const tabTlmn = document.getElementById('set-tab-tlmn');
+    const tabCaro = document.getElementById('set-tab-caro');
+
+    if (paneTlmn) paneTlmn.hidden = isCaro;
+    if (paneCaro) paneCaro.hidden = !isCaro;
+    if (tabTlmn) {
+      tabTlmn.classList.toggle('is-active', !isCaro);
+      tabTlmn.setAttribute('aria-selected', isCaro ? 'false' : 'true');
+    }
+    if (tabCaro) {
+      tabCaro.classList.toggle('is-active', isCaro);
+      tabCaro.setAttribute('aria-selected', isCaro ? 'true' : 'false');
+    }
+  }
+
   function populateSettingsForm() {
     document.getElementById('set-player-name').value = settings.playerName;
     document.getElementById('set-voice').checked = Boolean(settings.voiceEnabled);
     document.getElementById('set-sfx').checked = Boolean(settings.sfxEnabled);
     document.getElementById('set-bgm').checked = Boolean(settings.bgmEnabled);
-    const autoNextEl = document.getElementById('set-auto-next');
-    if (autoNextEl) autoNextEl.checked = Boolean(settings.autoNextRound);
+    document.getElementById('set-auto-next').checked = Boolean(settings.autoNextRound);
     document.getElementById('set-volume').value = String(Math.round(settings.masterVolume * 100));
     document.getElementById('set-volume-label').textContent = `${Math.round(settings.masterVolume * 100)}%`;
     document.getElementById('set-voice-gender').value = settings.playerVoiceGender;
     document.getElementById('set-bot-speed').value = settings.botSpeed;
     document.getElementById('set-difficulty').value = settings.difficulty;
     document.getElementById('set-ruleset').value = settings.ruleSet;
+
+    // Phần riêng Cờ Caro
+    document.getElementById('set-caro-size').value = String(settings.caroBoardSize || 10);
+    document.getElementById('set-caro-difficulty').value = settings.caroBotDifficulty || 'medium';
+    document.getElementById('set-caro-first').value = settings.caroFirstTurn || 'X';
+    document.getElementById('set-caro-highlight-last').checked = settings.caroHighlightLast !== false;
   }
 
   function applySettingsFromForm() {
@@ -1794,15 +1838,22 @@
     settings.voiceEnabled = document.getElementById('set-voice').checked;
     settings.sfxEnabled = document.getElementById('set-sfx').checked;
     settings.bgmEnabled = document.getElementById('set-bgm').checked;
-    const autoNextEl = document.getElementById('set-auto-next');
-    if (autoNextEl) settings.autoNextRound = autoNextEl.checked;
+    settings.autoNextRound = document.getElementById('set-auto-next').checked;
     const volPct = Number(document.getElementById('set-volume').value) || 0;
     settings.masterVolume = Math.max(0, Math.min(1, volPct / 100));
     document.getElementById('set-volume-label').textContent = `${volPct}%`;
     settings.playerVoiceGender = document.getElementById('set-voice-gender').value;
+
+    // Riêng Tiến Lên
     settings.botSpeed = document.getElementById('set-bot-speed').value;
     settings.difficulty = document.getElementById('set-difficulty').value;
     settings.ruleSet = document.getElementById('set-ruleset').value;
+
+    // Riêng Cờ Caro
+    settings.caroBoardSize = Number(document.getElementById('set-caro-size').value) || 10;
+    settings.caroBotDifficulty = document.getElementById('set-caro-difficulty').value;
+    settings.caroFirstTurn = document.getElementById('set-caro-first').value;
+    settings.caroHighlightLast = document.getElementById('set-caro-highlight-last').checked;
 
     TLMN.Storage.saveSettings(settings);
 
@@ -1815,6 +1866,10 @@
       voiceEnabled: settings.voiceEnabled,
       masterVolume: settings.masterVolume
     });
+
+    if (TLMN.Caro && typeof TLMN.Caro.applySettings === 'function') {
+      TLMN.Caro.applySettings(settings);
+    }
 
     if (state.seats[0]) {
       state.seats[0].name = settings.playerName;

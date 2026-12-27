@@ -347,83 +347,156 @@
     </form>
   </dialog>
 
-  <!-- ================= HỘP THOẠI 1: CÀI ĐẶT ================= -->
-  <dialog id="settings-dialog" class="retro-dialog" closedby="any" aria-labelledby="settings-dialog-title">
+  <!-- ================= HỘP THOẠI 1: CÀI ĐẶT TRÒ CHƠI (RỘNG RÃI, TÁCH PHẦN CHUNG & RIÊNG TỪNG GAME) ================= -->
+  <dialog id="settings-dialog" class="retro-dialog dialog-settings-wide" closedby="any" aria-labelledby="settings-dialog-title">
     <div class="dialog-header">
       <h1 id="settings-dialog-title">Cài Đặt Trò Chơi</h1>
       <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng cài đặt">×</button>
     </div>
     <div class="dialog-body">
-      <form id="settings-form" method="dialog" class="settings-grid">
-        <div class="setting-row full-span">
-          <label class="setting-label" for="set-player-name">Tên hiển thị của bạn</label>
-          <input id="set-player-name" class="retro-input" type="text" maxlength="18" autocomplete="nickname">
-        </div>
+      <form id="settings-form" method="dialog" class="settings-split-layout">
+        <!-- KHỐI 1: CÀI ĐẶT CHUNG (ÁP DỤNG CHO CẢ CỔNG GAME) -->
+        <section class="settings-section-card" aria-labelledby="settings-common-heading">
+          <div class="settings-card-header">
+            <h2 id="settings-common-heading">⚙️ Cài Đặt Chung</h2>
+            <span class="settings-scope-tag">Dùng chung</span>
+          </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-voice">Giọng đọc tiếng Việt</label>
-          <input id="set-voice" type="checkbox" switch checked>
-        </div>
+          <div class="settings-stack">
+            <div class="setting-row">
+              <label class="setting-label" for="set-player-name">Tên hiển thị của bạn</label>
+              <input id="set-player-name" class="retro-input" type="text" maxlength="18" autocomplete="nickname">
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-sfx">Hiệu ứng âm thanh</label>
-          <input id="set-sfx" type="checkbox" switch checked>
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-volume">
+                Âm lượng chung (<span id="set-volume-label">85%</span>)
+              </label>
+              <input id="set-volume" type="range" min="0" max="100" step="5" value="85">
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-bgm">Nhạc nền dân gian</label>
-          <input id="set-bgm" type="checkbox" switch>
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-sfx">Hiệu ứng âm thanh</label>
+              <input id="set-sfx" type="checkbox" switch checked>
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-auto-next">Hết ván tự chia tiếp (4s)</label>
-          <input id="set-auto-next" type="checkbox" switch checked>
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-bgm">Nhạc nền dân gian</label>
+              <input id="set-bgm" type="checkbox" switch>
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-volume">
-            Âm lượng chung (<span id="set-volume-label">85%</span>)
-          </label>
-          <input id="set-volume" type="range" min="0" max="100" step="5" value="85">
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-voice">Giọng đọc tiếng Việt</label>
+              <input id="set-voice" type="checkbox" switch checked>
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-voice-gender">Giọng đọc của bạn</label>
-          <select id="set-voice-gender" class="retro-select">
-            <option value="male">Giọng Nam miền Nam</option>
-            <option value="female">Giọng Nữ miền Nam</option>
-          </select>
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-voice-gender">Giọng đọc của bạn</label>
+              <select id="set-voice-gender" class="retro-select">
+                <option value="male">Giọng Nam miền Nam</option>
+                <option value="female">Giọng Nữ miền Nam</option>
+              </select>
+            </div>
+          </div>
+        </section>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-bot-speed">Tốc độ đánh Bot (Tiến Lên)</label>
-          <select id="set-bot-speed" class="retro-select">
-            <option value="fast">Nhanh (Dồn dập)</option>
-            <option value="normal">Vừa phải (Chuẩn xưa)</option>
-            <option value="slow">Chậm rãi</option>
-          </select>
-        </div>
+        <!-- KHỐI 2: CÀI ĐẶT RIÊNG THEO TỪNG TRÒ CHƠI -->
+        <section class="settings-section-card" aria-label="Cài đặt riêng theo trò chơi">
+          <div class="settings-card-header">
+            <h2 id="settings-game-specific-heading">🎮 Cài Đặt Riêng Từng Game</h2>
+            <div class="settings-game-tabs" role="tablist" aria-label="Chọn game cần cài đặt">
+              <button type="button" id="set-tab-tlmn" class="settings-game-tab is-active" role="tab" aria-selected="true">
+                ♠ Tiến Lên
+              </button>
+              <button type="button" id="set-tab-caro" class="settings-game-tab" role="tab" aria-selected="false">
+                ✕○ Cờ Caro
+              </button>
+            </div>
+          </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-difficulty">Độ khó Bot (Tiến Lên)</label>
-          <select id="set-difficulty" class="retro-select">
-            <option value="easy">Dễ</option>
-            <option value="medium">Trung bình</option>
-            <option value="hard">Khó (Biết nhớ bài &amp; gài chặt heo)</option>
-          </select>
-        </div>
+          <!-- Phần riêng: Tiến Lên Miền Nam -->
+          <div id="settings-pane-tlmn" class="settings-stack">
+            <div class="setting-row">
+              <label class="setting-label" for="set-ruleset">Bộ luật bàn bài</label>
+              <select id="set-ruleset" class="retro-select">
+                <option value="nhat_an_tat">Nhất Ăn Tất (Đếm lá &amp; Thối heo)</option>
+                <option value="xep_hang">Truyền Thống (Nhất - Nhì - Ba - Bét)</option>
+              </select>
+            </div>
 
-        <div class="setting-row">
-          <label class="setting-label" for="set-ruleset">Bộ luật Tiến Lên</label>
-          <select id="set-ruleset" class="retro-select">
-            <option value="nhat_an_tat">Nhất Ăn Tất (Đếm lá &amp; Thối heo)</option>
-            <option value="xep_hang">Truyền Thống (Nhất - Nhì - Ba - Bét)</option>
-          </select>
-        </div>
+            <div class="setting-row">
+              <label class="setting-label" for="set-difficulty">Độ khó của Bot</label>
+              <select id="set-difficulty" class="retro-select">
+                <option value="easy">Dễ</option>
+                <option value="medium">Trung bình</option>
+                <option value="hard">Khó (Nhớ bài &amp; gài chặt heo)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-bot-speed">Tốc độ đánh của Bot</label>
+              <select id="set-bot-speed" class="retro-select">
+                <option value="fast">Nhanh (Dồn dập)</option>
+                <option value="normal">Vừa phải (Chuẩn xưa)</option>
+                <option value="slow">Chậm rãi</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-auto-next">Hết ván tự chia tiếp (4s)</label>
+              <input id="set-auto-next" type="checkbox" switch checked>
+            </div>
+
+            <div class="setting-row setting-action-row">
+              <span class="setting-label">Điểm vui giải trí</span>
+              <button type="button" id="btn-reset-scores" class="retro-btn">Đặt lại 1000 điểm</button>
+            </div>
+          </div>
+
+          <!-- Phần riêng: Cờ Caro -->
+          <div id="settings-pane-caro" class="settings-stack" hidden>
+            <div class="setting-row">
+              <label class="setting-label" for="set-caro-size">Kích thước bàn cờ</label>
+              <select id="set-caro-size" class="retro-select">
+                <option value="3">3×3 (3 ô liên tiếp)</option>
+                <option value="5">5×5 (4 ô liên tiếp)</option>
+                <option value="10">10×10 (5 ô liên tiếp)</option>
+                <option value="15">15×15 (5 ô liên tiếp)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-caro-difficulty">Độ khó Máy Caro</label>
+              <select id="set-caro-difficulty" class="retro-select">
+                <option value="easy">Dễ</option>
+                <option value="medium">Trung bình</option>
+                <option value="hard">Khó (Đánh chặn sát)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-caro-first">Lượt đi đầu (Đấu Máy)</label>
+              <select id="set-caro-first" class="retro-select">
+                <option value="X">Bạn đi trước (X)</option>
+                <option value="O">Máy đi trước (O)</option>
+                <option value="alternate">Luân phiên mỗi ván</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-caro-highlight-last">Viền sáng nước vừa đánh</label>
+              <input id="set-caro-highlight-last" type="checkbox" switch checked>
+            </div>
+
+            <div class="setting-row setting-action-row">
+              <span class="setting-label">Tỷ số bàn Cờ Caro</span>
+              <button type="button" id="btn-reset-caro-scores" class="retro-btn">Đặt lại tỷ số (0 - 0)</button>
+            </div>
+          </div>
+        </section>
       </form>
     </div>
     <div class="dialog-footer">
-      <button type="button" id="btn-reset-scores" class="retro-btn">Đặt lại điểm vui (1000)</button>
       <button type="button" class="retro-btn btn-play" data-close-dialog autofocus>Lưu &amp; Đóng</button>
     </div>
   </dialog>
