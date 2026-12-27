@@ -1,0 +1,269 @@
+/**
+ * Bộ kiểm thử tự động toàn diện cho Luật Tiến Lên Miền Nam, Ánh xạ Giọng Đọc & AI Bot
+ * Chạy bằng: node tools/verify-engine.js
+ */
+'use strict';
+
+const assert = require('assert');
+global.window = global;
+
+require('../js/constants.js');
+require('../assets/voices/voice-manifest.js');
+require('../js/rules.js');
+require('../js/bot.js');
+require('../js/caro.js');
+
+const { Rules, Bot, VoiceManifest, Constants, Caro } = global.TLMN;
+const { COMBO_TYPES } = Constants;
+
+function card(code) {
+  const suitChar = code.slice(-1);
+  const rankStr = code.slice(0, -1);
+  const rIdx = Constants.RANKS.findIndex((r) => r.code === rankStr);
+  const sIdx = Constants.SUITS.findIndex((s) => s.code === suitChar);
+  assert(rIdx >= 0 && sIdx >= 0, 'Mã bài không hợp lệ: ' + code);
+  return Rules.createCard(rIdx, sIdx);
+}
+
+function cards(str) {
+  return str.trim().split(/\s+/).map(card);
+}
+
+console.log('1. Kiểm tra thứ tự bộ bài 52 lá (3♠ -> 2♥)...');
+const deck = Rules.createDeck();
+assert.strictEqual(deck.length, 52);
+assert.strictEqual(card('3S').power, 0);
+assert.strictEqual(card('3C').power, 1);
+assert.strictEqual(card('3D').power, 2);
+assert.strictEqual(card('3H').power, 3);
+assert.strictEqual(card('2H').power, 51);
+assert(card('2H').power > card('2D').power);
+assert(card('2D').power > card('2C').power);
+assert(card('2C').power > card('2S').power);
+
+console.log('2. Kiểm tra nhận diện tổ hợp & cấm ghép Heo (2) vào Sảnh / Đôi thông...');
+assert.strictEqual(Rules.analyzeCombo(cards('3S')).type, COMBO_TYPES.SINGLE);
+assert.strictEqual(Rules.analyzeCombo(cards('5S 5H')).type, COMBO_TYPES.PAIR);
+assert.strictEqual(Rules.analyzeCombo(cards('AS AC AH')).type, COMBO_TYPES.TRIPLE);
+assert.strictEqual(Rules.analyzeCombo(cards('4S 4C 4D 4H')).type, COMBO_TYPES.QUAD);
+assert.strictEqual(Rules.analyzeCombo(cards('3S 4D 5H')).type, COMBO_TYPES.STRAIGHT);
+assert.strictEqual(Rules.analyzeCombo(cards('10S JC QD KH AS')).type, COMBO_TYPES.STRAIGHT);
+// Sảnh chứa 2 phải bị từ chối!
+assert.strictEqual(Rules.analyzeCombo(cards('QH KD AS 2H')).valid, false);
+assert.strictEqual(Rules.analyzeCombo(cards('2S 3C 4D')).valid, false);
+// Đôi thông hợp lệ & không hợp lệ
+const threePairs = Rules.analyzeCombo(cards('7S 7C 8D 8H 9S 9D'));
+assert.strictEqual(threePairs.type, COMBO_TYPES.CONSECUTIVE_PAIRS);
+assert.strictEqual(threePairs.pairCount, 3);
+const fourPairs = Rules.analyzeCombo(cards('JS JC QD QH KS KC AD AH'));
+assert.strictEqual(fourPairs.type, COMBO_TYPES.CONSECUTIVE_PAIRS);
+assert.strictEqual(fourPairs.pairCount, 4);
+assert.strictEqual(Rules.analyzeCombo(cards('KS KC AD AH 2S 2H')).valid, false);
+
+console.log('3. Kiểm tra 100% mã giọng đọc (voiceKey) khớp với VoiceManifest...');
+for (const r of Constants.RANKS) {
+  for (const prefix of ['single_', 'pair_', 'triple_', 'quad_']) {
+    const key = prefix + r.code;
+    assert(VoiceManifest.VOICE_MAP[key], 'Thiếu voiceKey trong manifest: ' + key);
+  }
+}
+for (let rIdx = 2; rIdx <= 11; rIdx++) {
+  const key = 'straight_to_' + Constants.RANKS[rIdx].code;
+  assert(VoiceManifest.VOICE_MAP[key], 'Thiếu voiceKey sảnh: ' + key);
+}
+for (const specialKey of [
+  'straight_dragon',
+  'three_pairs',
+  'four_pairs',
+  'five_pairs',
+  'six_pairs',
+  'chop_pig',
+  'chop_pair_pig',
+  'chop_overlap',
+  'pass',
+  'no_card',
+  'one_card_left',
+  'win',
+  'instant_win'
+]) {
+  assert(VoiceManifest.VOICE_MAP[specialKey], 'Thiếu voiceKey đặc biệt: ' + specialKey);
+}
+
+console.log('4. Kiểm tra luật Chặt Heo, Chặt Đôi Heo và Bốn Đôi Thông không cần vòng...');
+const singlePigRed = Rules.analyzeCombo(cards('2H'));
+const pairPig = Rules.analyzeCombo(cards('2D 2H'));
+const quad3 = Rules.analyzeCombo(cards('3S 3C 3D 3H'));
+const quad4 = Rules.analyzeCombo(cards('4S 4C 4D 4H'));
+
+// 3 đôi thông chặt 1 Heo Cơ (cần vòng), không chặt được Đôi Heo
+assert.strictEqual(Rules.canBeatCombo(threePairs, singlePigRed, { hasPassedInTrick: false }).isChop, true);
+assert.strictEqual(Rules.canBeatCombo(threePairs, singlePigRed, { hasPassedInTrick: true }).ok, false);
+assert.strictEqual(Rules.canBeatCombo(threePairs, pairPig, { hasPassedInTrick: false }).ok, false);
+
+// Tứ quý 3 chặt 1 Heo, Đôi Heo, 3 đôi thông; thua Tứ quý 4
+assert.strictEqual(Rules.canBeatCombo(quad3, singlePigRed, { hasPassedInTrick: false }).chopType, 'CHOP_PIG');
+assert.strictEqual(Rules.canBeatCombo(quad3, pairPig, { hasPassedInTrick: false }).chopType, 'CHOP_PAIR_PIG');
+assert.strictEqual(Rules.canBeatCombo(quad3, threePairs, { hasPassedInTrick: false }).chopType, 'CHOP_OVERLAP');
+assert.strictEqual(Rules.canBeatCombo(quad3, quad4, { hasPassedInTrick: false }).ok, false);
+assert.strictEqual(Rules.canBeatCombo(quad4, quad3, { hasPassedInTrick: false }).isChop, true);
+assert.strictEqual(Rules.canBeatCombo(quad3, singlePigRed, { hasPassedInTrick: true }).ok, false);
+
+// Bốn đôi thông chặt được tất cả kể cả Tứ quý và chặt KHÔNG CẦN VÒNG!
+assert.strictEqual(Rules.canBeatCombo(fourPairs, singlePigRed, { hasPassedInTrick: true }).isChop, true);
+assert.strictEqual(Rules.canBeatCombo(fourPairs, pairPig, { hasPassedInTrick: true }).chopType, 'CHOP_PAIR_PIG');
+assert.strictEqual(Rules.canBeatCombo(fourPairs, quad4, { hasPassedInTrick: true }).chopType, 'CHOP_OVERLAP');
+
+console.log('5. Kiểm tra Tới Trắng & Thối Heo / Cóng...');
+const dragonHand = cards('3S 4C 5D 6H 7S 8C 9D 10H JS QC KD AH 2S');
+assert.strictEqual(Rules.checkInstantWin(dragonHand, false).title, 'SẢNH RỒNG');
+const fourPigsHand = cards('2S 2C 2D 2H 3S 5C 7D 9H JS KC AD 4H 6S');
+assert.strictEqual(Rules.checkInstantWin(fourPigsHand, false).title, 'TỨ QUÝ HEO');
+const sixPairsHand = cards('3S 3C 5D 5H 7S 7C 9D 9H JS JC KD KH AS');
+assert.strictEqual(Rules.checkInstantWin(sixPairsHand, false).title, 'SÁU ĐÔI');
+
+const congWithRedPig = Rules.evaluateRemainingHandPenalty(
+  cards('3S 4C 5C 7D 8H 9S 10C JD QH KS AC 2S 2H'),
+  0
+);
+assert.strictEqual(congWithRedPig.isCong, true);
+assert.strictEqual(congWithRedPig.isBurned, true);
+assert.strictEqual(congWithRedPig.totalPenaltyPoints, 26 + 3 + 6);
+
+console.log('6. Mô phỏng 150 ván đấu tự động 4 Bot ở cả 3 mức độ (Dễ / Trung bình / Khó)...');
+const difficulties = ['easy', 'medium', 'hard'];
+for (let g = 0; g < 150; g++) {
+  const diff = difficulties[g % 3];
+  const hands = Rules.dealHands();
+  let turn = Rules.findThreeSpadesHolder(hands);
+  let must3S = true;
+
+  // Nếu ván chia ngẫu nhiên trúng Tới Trắng thì hợp lệ kết thúc luôn
+  let instant = false;
+  for (let s = 0; s < 4; s++) {
+    if (Rules.checkInstantWin(hands[s], true)) instant = true;
+  }
+  if (instant) continue;
+
+  let currentCombo = null;
+  let lastActor = -1;
+  let passed = [false, false, false, false];
+  const playedHistory = [];
+  let steps = 0;
+
+  while (steps < 400) {
+    steps++;
+    const move = Bot.decideMove(hands[turn], {
+      currentCombo,
+      hasPassedInTrick: passed[turn],
+      mustIncludeThreeSpades: must3S,
+      opponentCardCounts: [
+        hands[(turn + 1) % 4].length,
+        hands[(turn + 2) % 4].length,
+        hands[(turn + 3) % 4].length
+      ],
+      playedCardsHistory: playedHistory,
+      difficulty: diff
+    });
+
+    if (move) {
+      const check = Rules.canBeatCombo(move, currentCombo, {
+        hasPassedInTrick: passed[turn],
+        mustIncludeThreeSpades: must3S
+      });
+      assert.strictEqual(check.ok, true, `Bot (${diff}) đánh nước không hợp lệ!`);
+      const pSet = new Set(move.cards.map((c) => c.power));
+      hands[turn] = hands[turn].filter((c) => !pSet.has(c.power));
+      playedHistory.push(...move.cards);
+      currentCombo = move;
+      lastActor = turn;
+      must3S = false;
+      passed[turn] = false;
+
+      if (hands[turn].length === 0) break; // Có người tới!
+    } else {
+      assert(currentCombo !== null, 'Bot không được bỏ lượt khi mở vòng mới!');
+      passed[turn] = true;
+    }
+
+    // Tìm lượt tiếp theo
+    let nextFound = false;
+    for (let k = 1; k <= 4; k++) {
+      const cand = (turn + k) % 4;
+      if (cand === lastActor) {
+        currentCombo = null;
+        passed = [false, false, false, false];
+        turn = lastActor;
+        nextFound = true;
+        break;
+      }
+      if (hands[cand].length > 0 && !passed[cand]) {
+        turn = cand;
+        nextFound = true;
+        break;
+      }
+    }
+    assert(nextFound, 'Không tìm thấy lượt tiếp theo!');
+  }
+
+  assert(steps < 400, 'Ván bài vượt quá giới hạn bước!');
+  const totalRemaining = hands.reduce((acc, h) => acc + h.length, 0);
+  assert.strictEqual(totalRemaining + playedHistory.length, 52, 'Tổng số lá bài phải bảo toàn đúng 52 lá!');
+}
+
+console.log('7. Kiểm tra luật Cờ Caro (3x3, 5x5, 10x10, 15x15) & AI Kỳ Thủ Caro...');
+// 3x3: thắng 3 chéo
+const b3 = ['X', '', '', '', 'X', '', '', '', 'X'];
+const w3 = Caro.checkWinAt(b3, 3, 3, 8);
+assert.strictEqual(w3.isWin, true);
+assert.strictEqual(w3.winningCells.length, 3);
+
+// 5x5: thắng 4 dọc
+const b5 = new Array(25).fill('');
+[2, 7, 12, 17].forEach((idx) => (b5[idx] = 'O'));
+assert.strictEqual(Caro.checkWinAt(b5, 5, 4, 12).isWin, true);
+
+// 10x10: 4 ô chưa thắng, 5 ô mới thắng
+const b10 = new Array(100).fill('');
+[22, 23, 24, 25].forEach((idx) => (b10[idx] = 'X'));
+assert.strictEqual(Caro.checkWinAt(b10, 10, 5, 25).isWin, false);
+// AI Khó phải chặn ngay ở ô 21 hoặc 26!
+const blockMove = Caro.chooseBotMove(b10, 10, 5, 'hard');
+assert(blockMove === 21 || blockMove === 26, 'AI Caro Khó phải chặn đường 4 ô liên tiếp! Nước chọn: ' + blockMove);
+b10[26] = 'X';
+assert.strictEqual(Caro.checkWinAt(b10, 10, 5, 26).isWin, true);
+
+// 15x15: thắng chéo ngược / (hàng tăng 1, cột giảm 1 -> bước +14)
+const b15 = new Array(225).fill('');
+[38, 52, 66, 80].forEach((idx) => (b15[idx] = 'O'));
+// AI Trung bình/Khó cầm O thấy mình có 4 ô liên tiếp phải đánh dứt điểm thắng ngay ở 24 hoặc 94!
+const winMove = Caro.chooseBotMove(b15, 15, 5, 'hard');
+assert(winMove === 24 || winMove === 94, 'AI Caro phải đánh nước thắng trực tiếp 5 ô! Nước chọn: ' + winMove);
+b15[winMove] = 'O';
+assert.strictEqual(Caro.checkWinAt(b15, 15, 5, winMove).isWin, true);
+
+console.log('8. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
+const fs = require('fs');
+const path = require('path');
+const rootDir = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+const jsDir = path.join(rootDir, 'js');
+const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js'));
+const missingIds = [];
+
+// Kiểm tra cú pháp server.js
+new Function(fs.readFileSync(path.join(rootDir, 'server.js'), 'utf8'));
+
+for (const file of jsFiles) {
+  const src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+  new Function(src);
+  for (const match of src.matchAll(/getElementById\('([^']+)'\)/g)) {
+    if (!htmlIds.has(match[1])) {
+      missingIds.push(`${file} -> #${match[1]}`);
+    }
+  }
+}
+assert.strictEqual(missingIds.length, 0, 'Phát hiện ID thiếu trong index.html: ' + missingIds.join(', '));
+console.log(`Đã xác thực cú pháp ${jsFiles.length} module client + server.js và ${htmlIds.size} phần tử DOM khớp 100%!`);
+
+console.log('TẤT CẢ BÀI KIỂM THỬ ĐỀU THÀNH CÔNG 100%!');

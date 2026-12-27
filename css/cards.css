@@ -1,0 +1,209 @@
+/* ==========================================================================
+   THIẾT KẾ LÁ BÀI TÂY 52 LÁ TRUYỀN THỐNG (KIỂU GAME BÀI VIỆT NAM CỔ ĐIỂN)
+   Chữ số & chất to rõ ở góc (Jumbo Index), xếp ngang chồng vừa phải, nhô lên khi chọn
+   ========================================================================== */
+
+.playing-card {
+  position: relative;
+  width: 84px;
+  height: 118px;
+  border-radius: 8px;
+  background: linear-gradient(165deg, #ffffff 0%, #faf8f0 68%, #efece0 100%);
+  border: 1.5px solid #2b2b2b;
+  box-shadow:
+    -2px 3px 7px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 6px;
+  flex-shrink: 0;
+  transition: transform 0.12s cubic-bezier(0.2, 0.85, 0.35, 1.15), box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.playing-card.suit-red {
+  color: #cf1313;
+}
+
+.playing-card.suit-black {
+  color: #16181b;
+}
+
+/* Xếp bài người chơi ngang, chồng lên nhau vừa phải để nhìn rõ toàn bộ 13 lá */
+.player-hand-container .playing-card {
+  cursor: pointer;
+  margin-left: -30px;
+}
+
+.player-hand-container .playing-card:first-child {
+  margin-left: 0;
+}
+
+.player-hand-container .playing-card:hover:not(.is-selected) {
+  transform: translateY(-7px);
+}
+
+/* Lá bài được chọn nhô lên dứt khoát kèm viền vàng nổi bật */
+.player-hand-container .playing-card.is-selected {
+  transform: translateY(-22px);
+  border-color: #f39c12;
+  box-shadow:
+    0 0 0 2.5px #ffe26a,
+    0 12px 18px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+
+.player-hand-container .playing-card:focus-visible {
+  outline: 3px solid #ffd32a;
+  outline-offset: 2px;
+}
+
+/* Bài đánh ra ở giữa bàn */
+.current-trick-cards .playing-card,
+.previous-trick-cards .playing-card {
+  width: 76px;
+  height: 106px;
+  margin-left: -24px;
+  cursor: default;
+}
+
+.current-trick-cards .playing-card:first-child,
+.previous-trick-cards .playing-card:first-child {
+  margin-left: 0;
+}
+
+/* Lá bài nhỏ hiển thị trong bảng tổng kết cuối ván */
+.playing-card.card-mini {
+  width: 40px;
+  height: 56px;
+  border-radius: 5px;
+  padding: 2px 3px;
+  margin-left: -10px;
+  box-shadow: -1px 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.playing-card.card-mini:first-child {
+  margin-left: 0;
+}
+
+/* Góc trên bên trái & góc dưới bên phải lá bài */
+.card-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  width: 22px;
+  z-index: 2;
+}
+
+.card-corner.corner-bottom {
+  align-self: flex-end;
+  transform: rotate(180deg);
+}
+
+.card-rank {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.8px;
+  font-family: "Arial Black", Impact, Tahoma, sans-serif;
+}
+
+.card-suit-small {
+  font-size: 16px;
+  margin-top: 1px;
+}
+
+/* Hoa văn lớn ở tâm lá bài (kiểu bài Jumbo game Việt Nam xưa) */
+.card-center-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.card-big-pip {
+  font-size: 46px;
+  line-height: 1;
+  opacity: 0.92;
+  transform: translate(5px, 4px);
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.12));
+}
+
+/* Khung hoàng gia cho J (Bồi), Q (Đầm), K (Già) */
+.card-court-box {
+  width: 44px;
+  height: 64px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(189, 143, 42, 0.75);
+  background: linear-gradient(180deg, rgba(255, 243, 205, 0.55), rgba(245, 222, 155, 0.35));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  transform: translate(3px, 1px);
+}
+
+.court-crown {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.court-letter {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.court-suit {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Lá Heo (2) và Át (A) nổi bật đặc trưng */
+.playing-card.is-pig-card .card-big-pip {
+  font-size: 52px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.18));
+}
+
+.playing-card.is-three-spades {
+  background: linear-gradient(165deg, #ffffff 0%, #f1f6ff 100%);
+}
+
+/* Thu gọn kích thước lá nhỏ trong bảng kết quả */
+.playing-card.card-mini .card-corner {
+  width: 14px;
+}
+
+.playing-card.card-mini .card-rank {
+  font-size: 11.5px;
+}
+
+.playing-card.card-mini .card-suit-small {
+  font-size: 10px;
+}
+
+.playing-card.card-mini .card-big-pip {
+  font-size: 21px;
+  transform: translate(3px, 3px);
+}
+
+.playing-card.card-mini .card-court-box {
+  width: 22px;
+  height: 30px;
+}
+
+.playing-card.card-mini .court-crown {
+  display: none;
+}
+
+.playing-card.card-mini .court-letter {
+  font-size: 13px;
+}
+
+.playing-card.card-mini .court-suit {
+  font-size: 9px;
+}

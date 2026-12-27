@@ -1,0 +1,458 @@
+/* ==========================================================================
+   GIAO DIỆN CỜ CARO (TÍCH HỢP TỪ simieeeee/caro-multiplayer-game)
+   Đồng bộ phong cách Cổng Game Dân Gian Việt Nam 2010–2016 (Gỗ trầm & Giấy kẻ ô)
+   ========================================================================== */
+
+/* Thanh chuyển đổi trò chơi trên Topbar */
+.portal-game-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.48);
+  border: 1.5px solid var(--gold-dark);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.game-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e6d3b3;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.game-tab-btn:hover {
+  color: #fff9e6;
+  background: rgba(255, 224, 125, 0.12);
+}
+
+.game-tab-btn.is-active {
+  background: linear-gradient(180deg, #d89b28 0%, #996508 100%);
+  border-color: #fff0a8;
+  color: #241002;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.game-tab-btn:focus-visible {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.game-view[hidden] {
+  display: none !important;
+}
+
+/* ================= BỐ CỤC MÀN HÌNH NGANG CHO CỜ CARO ================= */
+.caro-stage {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 18px;
+  padding: 12px 20px 14px;
+  min-height: 0;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+/* Cột trái: Chọn chế độ, Thông tin 2 kỳ thủ X - O, Phòng Online */
+.caro-sidebar {
+  width: 330px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(180deg, #381e0e 0%, #1d0e05 100%);
+  border: 2px solid var(--gold-main);
+  border-radius: 14px;
+  padding: 13px 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 232, 165, 0.25);
+  overflow-y: auto;
+}
+
+.caro-panel-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--gold-bright);
+  text-align: center;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 2px #000;
+}
+
+/* Bộ chọn 3 chế độ chơi Caro */
+.caro-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(216, 166, 58, 0.35);
+}
+
+.caro-mode-btn {
+  padding: 7px 4px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #dec9a6;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+
+.caro-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.caro-mode-btn.is-active {
+  background: linear-gradient(180deg, #218c4a 0%, #12592c 100%);
+  border-color: #98ffba;
+  color: #ffffff;
+}
+
+/* Thẻ đấu thủ X VS O (kế thừa từ multiplayer.html của caro-multiplayer-game) */
+.caro-players-section {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(216, 166, 58, 0.35);
+  border-radius: 11px;
+  padding: 10px;
+}
+
+.caro-player-card {
+  text-align: center;
+  padding: 8px 6px;
+  background: linear-gradient(180deg, #2b1609, #180b04);
+  border: 2px solid #6e4e19;
+  border-radius: 10px;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.caro-player-card.active {
+  transform: scale(1.04);
+  border-color: #fff275;
+  box-shadow: 0 0 16px rgba(255, 215, 64, 0.65);
+}
+
+.caro-player-symbol {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.05;
+  font-family: "Arial Black", Tahoma, sans-serif;
+}
+
+.caro-player-card.card-x .caro-player-symbol {
+  color: #ff5252;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.caro-player-card.card-o .caro-player-symbol {
+  color: #4dabf7;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.caro-player-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff6df;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caro-player-score {
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffd32a;
+  margin-top: 2px;
+}
+
+.caro-vs-badge {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+/* Hộp điều khiển kích thước bàn & độ khó Bot */
+.caro-controls-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(216, 166, 58, 0.28);
+  border-radius: 10px;
+  padding: 10px 11px;
+}
+
+.caro-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.caro-control-row select {
+  flex: 1;
+  max-width: 185px;
+}
+
+.caro-btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+.caro-btn-row .retro-btn {
+  flex: 1;
+}
+
+/* Khu kết nối phòng Online Caro */
+.caro-online-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(14, 56, 30, 0.45);
+  border: 1.5px solid #58d68d;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.caro-online-box[hidden] {
+  display: none !important;
+}
+
+.caro-room-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px dashed var(--gold-bright);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.caro-room-banner strong {
+  color: #7bed9f;
+  font-size: 15px;
+  letter-spacing: 1.5px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Thông báo trạng thái ván cờ */
+.caro-status-banner {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 224, 125, 0.4);
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff4cc;
+}
+
+.caro-status-banner.status-win-x {
+  background: rgba(185, 28, 28, 0.45);
+  border-color: #ff8a80;
+  color: #ffe5e5;
+}
+
+.caro-status-banner.status-win-o {
+  background: rgba(29, 78, 216, 0.45);
+  border-color: #82b1ff;
+  color: #e3f2fd;
+}
+
+.caro-status-banner.status-draw {
+  background: rgba(109, 40, 217, 0.42);
+  border-color: #d1c4e9;
+  color: #f3e5f5;
+}
+
+.caro-shortcut-tip {
+  margin-top: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ================= KHUNG BÀN CỜ CARO GIẤY KẺ Ô TRUYỀN THỐNG ================= */
+.caro-board-arena {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 50%, #5e3214 0%, #381b07 72%, #241003 100%);
+  border: 10px solid var(--wood-mid);
+  outline: 2.5px solid var(--gold-dark);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 0 0 2px var(--gold-main),
+    inset 0 0 36px rgba(0, 0, 0, 0.65),
+    0 12px 32px rgba(0, 0, 0, 0.85);
+  padding: 14px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Bàn cờ Grid hỗ trợ 3x3, 5x5, 10x10, 15x15 */
+.caro-board-grid {
+  display: grid;
+  background: #c5b496;
+  padding: 8px;
+  border-radius: 10px;
+  border: 3px solid #2c1708;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+  justify-content: center;
+  align-content: center;
+}
+
+.caro-board-grid.size-3 {
+  grid-template-columns: repeat(3, 96px);
+  gap: 8px;
+  padding: 12px;
+}
+
+.caro-board-grid.size-5 {
+  grid-template-columns: repeat(5, 68px);
+  gap: 5px;
+  padding: 10px;
+}
+
+.caro-board-grid.size-10 {
+  grid-template-columns: repeat(10, 42px);
+  gap: 2px;
+}
+
+.caro-board-grid.size-15 {
+  grid-template-columns: repeat(15, 31px);
+  gap: 1.5px;
+}
+
+@media (max-height: 680px) {
+  .caro-board-grid.size-10 {
+    grid-template-columns: repeat(10, 37px);
+  }
+  .caro-board-grid.size-15 {
+    grid-template-columns: repeat(15, 27px);
+  }
+}
+
+.caro-cell {
+  aspect-ratio: 1;
+  background: #fdfaf2;
+  border: 1px solid #cbb99c;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Arial Black", Tahoma, sans-serif;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0;
+  transition: background 0.1s ease, transform 0.1s ease, border-color 0.1s ease;
+}
+
+.caro-board-grid.size-3 .caro-cell {
+  font-size: 46px;
+  border-radius: 8px;
+}
+
+.caro-board-grid.size-5 .caro-cell {
+  font-size: 32px;
+  border-radius: 6px;
+}
+
+.caro-board-grid.size-10 .caro-cell {
+  font-size: 21px;
+}
+
+.caro-board-grid.size-15 .caro-cell {
+  font-size: 16px;
+  border-radius: 2px;
+}
+
+.caro-cell:hover:not(.x):not(.o) {
+  background: #fff3cd;
+  border-color: #d89b28;
+}
+
+.caro-cell:focus-visible {
+  outline: 2.5px solid #f39c12;
+  z-index: 2;
+}
+
+.caro-cell.x {
+  color: #d62828;
+  background: #fff0f0;
+  border-color: #ef9a9a;
+  cursor: default;
+}
+
+.caro-cell.o {
+  color: #1971c2;
+  background: #eef7ff;
+  border-color: #90caf9;
+  cursor: default;
+}
+
+/* Đánh dấu nước cờ vừa đánh gần nhất để dễ theo dõi trên bàn 10x10 & 15x15 */
+.caro-cell.last-move {
+  box-shadow: inset 0 0 0 2.5px #f59f00;
+  background: #fff8db;
+}
+
+/* Ô thắng nhấp nháy xanh ngọc (kế thừa hiệu ứng từ caro-multiplayer-game) */
+.caro-cell.winning {
+  animation: caroWinPulse 0.85s infinite alternate;
+  background: #2ecc71 !important;
+  color: #ffffff !important;
+  border-color: #1e8449 !important;
+  box-shadow: 0 0 12px rgba(46, 204, 113, 0.85);
+}
+
+@keyframes caroWinPulse {
+  0% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+@media (max-width: 960px) {
+  .caro-stage {
+    flex-direction: column;
+    align-items: center;
+  }
+  .caro-sidebar {
+    width: min(540px, 95vw);
+  }
+}

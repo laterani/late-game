@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cổng Game Dân Gian Cổ Điển — Tiến Lên Miền Nam &amp; Cờ Caro</title>
+  <meta name="description" content="Cổng game dân gian Việt Nam phong cách cổ điển 2010–2016: Tiến Lên Miền Nam có giọng đọc bài miền Nam tự nhiên và Cờ Caro nhiều kích thước bàn cờ, hỗ trợ chơi cùng bạn bè.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23165b2d' stroke='%23d8a63a' stroke-width='4'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23ffe07d'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/cards.css">
+  <link rel="stylesheet" href="css/effects.css">
+  <link rel="stylesheet" href="css/caro.css">
+</head>
+<body>
+  <div class="portrait-notice">
+    Giao diện được thiết kế màn hình ngang ưu tiên máy tính — vui lòng xoay ngang thiết bị hoặc mở trên màn hình rộng để trải nghiệm chuẩn nhất.
+  </div>
+
+  <!-- THANH TIÊU ĐỀ CỔNG GAME VIỆT 2010–2016 (TÍCH HỢP CHUYỂN ĐỔI TIẾN LÊN & CỜ CARO) -->
+  <header class="portal-topbar">
+    <div class="brand-group">
+      <div class="brand-emblem" aria-hidden="true">♠</div>
+      <div class="brand-titles">
+        <div class="brand-main-title">CỔNG GAME DÂN GIAN • CỔ ĐIỂN</div>
+        <div class="brand-sub-meta">
+          <span id="room-badge" class="meta-pill">BÀN ĐƠN #108</span>
+          <span id="rule-status-pill">Luật Nhất Ăn Tất • Bot: Trung bình</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh chuyển đổi nhanh giữa Tiến Lên Miền Nam & Cờ Caro -->
+    <div class="portal-game-switcher" role="tablist" aria-label="Chọn trò chơi">
+      <button type="button" id="tab-game-tlmn" class="game-tab-btn is-active" role="tab" aria-selected="true">
+        ♠ Tiến Lên Miền Nam
+      </button>
+      <button type="button" id="tab-game-caro" class="game-tab-btn" role="tab" aria-selected="false">
+        ✕○ Cờ Caro
+      </button>
+    </div>
+
+    <nav class="topbar-actions" aria-label="Thanh công cụ bàn chơi">
+      <span id="tlmn-specific-toolbar" style="display:inline-flex;align-items:center;gap:8px;">
+        <button type="button" id="btn-open-multiplayer" class="retro-btn btn-friends">
+          Chơi Cùng Bạn
+        </button>
+        <button type="button" id="btn-open-voices" class="retro-btn">
+          Giọng Đọc (79 câu)
+        </button>
+        <button type="button" id="btn-open-rules" class="retro-btn">
+          Luật Chơi
+        </button>
+      </span>
+      <button type="button" id="btn-open-settings" class="retro-btn">
+        Cài Đặt
+      </button>
+    </nav>
+  </header>
+
+  <!-- ================= TRÒ CHƠI 1: TIẾN LÊN MIỀN NAM ================= -->
+  <main id="view-tlmn" class="arena-stage game-view">
+    <section id="poker-table" class="poker-table" aria-label="Bàn bài Tiến Lên Miền Nam">
+      <div class="table-inner-ring" aria-hidden="true"></div>
+
+      <div class="table-watermark" aria-hidden="true">
+        <div class="wm-suits">♠ ♣ ♦ ♥</div>
+        <div class="wm-title">TIẾN LÊN MIỀN NAM</div>
+        <div class="wm-sub">TRẢI NGHIỆM HOÀI NIỆM 2010 – 2016</div>
+      </div>
+
+      <!-- HUD Hiển thị ván & lượt đang đánh -->
+      <div id="table-turn-hud" class="table-turn-hud" aria-live="polite">
+        Ván <strong>#1</strong> • Đang chuẩn bị...
+      </div>
+
+      <!-- Chat nhanh kiểu bàn bài xưa -->
+      <div class="quick-chat-box">
+        <details id="quick-chat-details" class="quick-chat-details">
+          <summary class="quick-chat-summary">💬 Tán gẫu nhanh</summary>
+          <div id="quick-chat-menu" class="quick-chat-menu"></div>
+        </details>
+      </div>
+
+      <!-- GHẾ TRÊN (Bot 2 / Bạn bè) -->
+      <div class="seat-slot" data-pos="top">
+        <div class="player-plaque">
+          <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="speech-bubble"></div>
+          <div class="avatar-frame">
+            <img src="assets/avatars/ut-lan.svg" alt="Avatar người chơi phía trên">
+          </div>
+          <div class="player-info">
+            <div class="player-name">Út Lan Miền Tây</div>
+            <div class="player-role-tag">Máy • Nữ miền Nam</div>
+            <div class="player-score">1000 điểm vui</div>
+          </div>
+          <div class="seat-status-stamp"></div>
+        </div>
+        <div class="card-count-badge" title="Số lá bài còn lại">
+          <span class="card-count-num">13</span>
+          <span class="card-count-unit">LÁ</span>
+        </div>
+      </div>
+
+      <!-- GHẾ TRÁI (Bot 3 / Bạn bè) -->
+      <div class="seat-slot" data-pos="left">
+        <div class="player-plaque">
+          <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="speech-bubble"></div>
+          <div class="avatar-frame">
+            <img src="assets/avatars/chu-tu.svg" alt="Avatar người chơi bên trái">
+          </div>
+          <div class="player-info">
+            <div class="player-name">Chú Tư Sài Gòn</div>
+            <div class="player-role-tag">Máy • Nam lanh lẹ</div>
+            <div class="player-score">1000 điểm vui</div>
+          </div>
+          <div class="seat-status-stamp"></div>
+        </div>
+        <div class="card-count-badge" title="Số lá bài còn lại">
+          <span class="card-count-num">13</span>
+          <span class="card-count-unit">LÁ</span>
+        </div>
+      </div>
+
+      <!-- GHẾ PHẢI (Bot 1 / Bạn bè) -->
+      <div class="seat-slot" data-pos="right">
+        <div class="player-plaque">
+          <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="speech-bubble"></div>
+          <div class="avatar-frame">
+            <img src="assets/avatars/anh-hai.svg" alt="Avatar người chơi bên phải">
+          </div>
+          <div class="player-info">
+            <div class="player-name">Anh Hai Chợ Lớn</div>
+            <div class="player-role-tag">Máy • Nam trầm</div>
+            <div class="player-score">1000 điểm vui</div>
+          </div>
+          <div class="seat-status-stamp"></div>
+        </div>
+        <div class="card-count-badge" title="Số lá bài còn lại">
+          <span class="card-count-num">13</span>
+          <span class="card-count-unit">LÁ</span>
+        </div>
+      </div>
+
+      <!-- KHU VỰC BÀI ĐÁNH RA GIỮA BÀN -->
+      <div id="center-play-zone" class="center-play-zone">
+        <div id="previous-trick-cards" class="previous-trick-cards" aria-hidden="true"></div>
+        <div id="current-trick-cards" class="current-trick-cards" aria-label="Bài đang đánh trên bàn"></div>
+        <div id="trick-owner-caption" class="trick-owner-caption"></div>
+        <div id="center-callout-banner" class="center-callout-banner" aria-live="assertive"></div>
+      </div>
+
+      <!-- GHẾ DƯỚI (NGƯỜI CHƠI CHÍNH — Góc dưới bên trái mặt bàn) -->
+      <div class="seat-slot" data-pos="bottom">
+        <div class="player-plaque">
+          <div class="turn-badge-indicator">LƯỢT CỦA BẠN</div>
+          <div class="speech-bubble"></div>
+          <div class="avatar-frame">
+            <img src="assets/avatars/player.svg" alt="Avatar của bạn">
+          </div>
+          <div class="player-info">
+            <div class="player-name">Đại Hiệp</div>
+            <div class="player-role-tag">Bạn • Giọng Nam</div>
+            <div class="player-score">1000 điểm vui</div>
+          </div>
+          <div class="seat-status-stamp"></div>
+        </div>
+        <div class="card-count-badge" title="Số lá bài còn lại của bạn">
+          <span class="card-count-num">13</span>
+          <span class="card-count-unit">LÁ</span>
+        </div>
+      </div>
+
+      <!-- BÀI TRÊN TAY NGƯỜI CHƠI XẾP NGANG -->
+      <div class="bottom-player-dock">
+        <div id="hand-feedback-bar" class="hand-feedback-bar" aria-live="polite">
+          Đang chuẩn bị bàn chơi...
+        </div>
+        <div id="player-hand" class="player-hand-container" role="group" aria-label="Bài trên tay của bạn"></div>
+      </div>
+    </section>
+
+    <!-- THANH NÚT THAO TÁC BÊN DƯỚI BÀN -->
+    <div class="control-action-bar">
+      <div class="control-group-left">
+        <button type="button" id="btn-sort" class="retro-btn btn-sort">
+          Sắp xếp
+        </button>
+        <button type="button" id="btn-hint" class="retro-btn btn-hint">
+          Gợi ý
+        </button>
+      </div>
+
+      <div class="control-group-center">
+        <button type="button" id="btn-pass" class="retro-btn btn-pass" disabled>
+          Bỏ lượt
+        </button>
+        <button type="button" id="btn-play" class="retro-btn btn-play" disabled>
+          Đánh bài
+        </button>
+      </div>
+
+      <div class="control-group-right">
+        <button type="button" id="btn-restart" class="retro-btn btn-restart">
+          Chơi lại
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= TRÒ CHƠI 2: CỜ CARO (TÍCH HỢP TỪ caro-multiplayer-game) ================= -->
+  <section id="view-caro" class="caro-stage game-view" hidden aria-label="Sảnh Cờ Caro">
+    <aside class="caro-sidebar">
+      <h2 class="caro-panel-title">✕○ CỜ CARO TRUYỀN THỐNG</h2>
+
+      <!-- Chọn 3 chế độ chơi Caro -->
+      <div class="caro-mode-tabs" role="group" aria-label="Chế độ chơi Cờ Caro">
+        <button type="button" class="caro-mode-btn is-active" data-caro-mode="bot">🤖 Đấu Máy</button>
+        <button type="button" class="caro-mode-btn" data-caro-mode="local">👥 2 Người</button>
+        <button type="button" class="caro-mode-btn" data-caro-mode="online">🌐 Online</button>
+      </div>
+
+      <!-- Trạng thái lượt đánh / thắng / hòa -->
+      <div id="caro-status-banner" class="caro-status-banner" aria-live="polite">
+        Lượt của bạn (X)
+      </div>
+
+      <!-- Thẻ đấu thủ X VS O -->
+      <div class="caro-players-section">
+        <div id="caro-card-x" class="caro-player-card card-x active">
+          <div class="caro-player-symbol">X</div>
+          <div id="caro-name-x" class="caro-player-name">Đại Hiệp</div>
+          <div id="caro-score-x" class="caro-player-score">0</div>
+        </div>
+        <div class="caro-vs-badge">VS</div>
+        <div id="caro-card-o" class="caro-player-card card-o">
+          <div class="caro-player-symbol">O</div>
+          <div id="caro-name-o" class="caro-player-name">Máy (Kỳ Thủ)</div>
+          <div id="caro-score-o" class="caro-player-score">0</div>
+        </div>
+      </div>
+
+      <!-- Khu vực tạo / vào phòng Online Caro -->
+      <div id="caro-online-box" class="caro-online-box" hidden>
+        <input id="caro-player-name" class="retro-input" type="text" maxlength="18" placeholder="Tên của bạn...">
+        <input id="caro-room-input" class="retro-input" type="text" maxlength="12" placeholder="Mã phòng (để trống = Tạo mới)" style="text-transform:uppercase;">
+        <button type="button" id="btn-caro-join-room" class="retro-btn btn-friends">Tạo / Vào Phòng Online</button>
+
+        <div class="caro-room-banner">
+          <span>Phòng: <strong id="caro-active-room-code">CHƯA VÀO</strong></span>
+          <div style="display:flex;gap:4px;">
+            <button type="button" id="btn-caro-copy-room" class="mini-btn" disabled title="Sao chép link mời bạn bè">📋 Link</button>
+            <button type="button" id="btn-caro-leave-room" class="mini-btn" disabled>Rời</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tùy chọn kích thước bàn cờ & độ khó AI -->
+      <div class="caro-controls-card">
+        <div class="caro-control-row">
+          <label for="caro-board-size">Cỡ bàn cờ:</label>
+          <select id="caro-board-size" class="retro-select">
+            <option value="3">3×3 (3 ô liên tiếp)</option>
+            <option value="5">5×5 (4 ô liên tiếp)</option>
+            <option value="10" selected>10×10 (5 ô liên tiếp)</option>
+            <option value="15">15×15 (5 ô liên tiếp)</option>
+          </select>
+        </div>
+
+        <div id="caro-bot-diff-row" class="caro-control-row">
+          <label for="caro-bot-difficulty">Độ khó Máy:</label>
+          <select id="caro-bot-difficulty" class="retro-select">
+            <option value="easy">Dễ</option>
+            <option value="medium" selected>Trung bình</option>
+            <option value="hard">Khó (Đánh chặn sát)</option>
+          </select>
+        </div>
+
+        <div class="caro-btn-row">
+          <button type="button" id="btn-caro-reset" class="retro-btn btn-play" style="font-size:13px;padding:8px 12px;">
+            Chơi lại (R)
+          </button>
+          <button type="button" id="btn-caro-reset-scores" class="retro-btn" style="font-size:12.5px;padding:8px 10px;">
+            Xóa tỷ số
+          </button>
+        </div>
+      </div>
+
+      <div class="caro-shortcut-tip">
+        Luật thắng: <strong>3×3</strong> cần 3 ô • <strong>5×5</strong> cần 4 ô • <strong>10×10 &amp; 15×15</strong> cần 5 ô liên tiếp.<br>
+        Phím tắt: <strong>R</strong> để chơi lại • Phím <strong>1–9</strong> đánh nhanh bàn 3×3.
+      </div>
+    </aside>
+
+    <!-- Khung bàn cờ Caro giấy kẻ ô truyền thống -->
+    <div class="caro-board-arena">
+      <div id="caro-board-grid" class="caro-board-grid size-10" role="grid" aria-label="Bàn cờ Caro"></div>
+    </div>
+  </section>
+
+  <!-- LỚP HIỆU ỨNG BAY BÀI, VỆT CHÉM CHẶT HEO & PHÁO GIẤY -->
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <!-- ================= HỘP THOẠI 1: CÀI ĐẶT ================= -->
+  <dialog id="settings-dialog" class="retro-dialog" closedby="any" aria-labelledby="settings-dialog-title">
+    <div class="dialog-header">
+      <h1 id="settings-dialog-title">Cài Đặt Trò Chơi</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng cài đặt">×</button>
+    </div>
+    <div class="dialog-body">
+      <form id="settings-form" method="dialog" class="settings-grid">
+        <div class="setting-row full-span">
+          <label class="setting-label" for="set-player-name">Tên hiển thị của bạn</label>
+          <input id="set-player-name" class="retro-input" type="text" maxlength="18" autocomplete="nickname">
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-voice">Giọng đọc tiếng Việt</label>
+          <input id="set-voice" type="checkbox" switch checked>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-sfx">Hiệu ứng âm thanh</label>
+          <input id="set-sfx" type="checkbox" switch checked>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-bgm">Nhạc nền dân gian</label>
+          <input id="set-bgm" type="checkbox" switch>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-volume">
+            Âm lượng chung (<span id="set-volume-label">85%</span>)
+          </label>
+          <input id="set-volume" type="range" min="0" max="100" step="5" value="85">
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-voice-gender">Giọng đọc của bạn</label>
+          <select id="set-voice-gender" class="retro-select">
+            <option value="male">Giọng Nam miền Nam</option>
+            <option value="female">Giọng Nữ miền Nam</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-bot-speed">Tốc độ đánh Bot (Tiến Lên)</label>
+          <select id="set-bot-speed" class="retro-select">
+            <option value="fast">Nhanh (Dồn dập)</option>
+            <option value="normal">Vừa phải (Chuẩn xưa)</option>
+            <option value="slow">Chậm rãi</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-difficulty">Độ khó Bot (Tiến Lên)</label>
+          <select id="set-difficulty" class="retro-select">
+            <option value="easy">Dễ</option>
+            <option value="medium">Trung bình</option>
+            <option value="hard">Khó (Biết nhớ bài &amp; gài chặt heo)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label class="setting-label" for="set-ruleset">Bộ luật Tiến Lên</label>
+          <select id="set-ruleset" class="retro-select">
+            <option value="nhat_an_tat">Nhất Ăn Tất (Đếm lá &amp; Thối heo)</option>
+            <option value="xep_hang">Truyền Thống (Nhất - Nhì - Ba - Bét)</option>
+          </select>
+        </div>
+      </form>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" id="btn-reset-scores" class="retro-btn">Đặt lại điểm vui (1000)</button>
+      <button type="button" class="retro-btn btn-play" data-close-dialog autofocus>Lưu &amp; Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- ================= HỘP THOẠI 2: TẠO BÀN CHƠI CHUNG VỚI BẠN BÈ ================= -->
+  <dialog id="multiplayer-dialog" class="retro-dialog dialog-wide" closedby="any" aria-labelledby="mp-dialog-title">
+    <div class="dialog-header">
+      <h1 id="mp-dialog-title">Tạo Bàn Tiến Lên Chung Với Bạn Bè (Không Cần Tài Khoản)</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng phòng bạn bè">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="setting-row" style="margin-bottom: 12px;">
+        <label class="setting-label" for="mp-nickname-input">Tên của bạn khi vào bàn chung</label>
+        <input id="mp-nickname-input" class="retro-input" type="text" maxlength="18" placeholder="Nhập tên của bạn...">
+      </div>
+
+      <div class="mp-panels">
+        <div class="mp-card">
+          <h2>1. Tạo bàn mới (Chủ bàn)</h2>
+          <p style="margin:0;color:#d7c29e;font-size:12.5px;">
+            Tạo mã bàn 6 ký tự và gửi cho tối đa 3 người bạn. Ghế nào còn trống sẽ tự động có Bot chơi cùng để đủ 4 tụ!
+          </p>
+          <div id="mp-current-code" class="room-code-box">CHƯA MỞ BÀN</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btn-mp-create" class="retro-btn btn-friends" autofocus>Tạo Bàn Mới</button>
+            <button type="button" id="btn-mp-copy-link" class="retro-btn" disabled>Sao Chép Link Mời</button>
+          </div>
+        </div>
+
+        <div class="mp-card">
+          <h2>2. Vào bàn của bạn bè</h2>
+          <p style="margin:0;color:#d7c29e;font-size:12.5px;">
+            Nhập mã bàn do bạn bè gửi (hoặc mở trực tiếp link mời). Hỗ trợ kết nối Internet (GitHub Pages) và nhiều tab cùng máy!
+          </p>
+          <label for="mp-join-code-input" class="setting-label" style="font-size:12px;">Mã bàn 6 ký tự:</label>
+          <input id="mp-join-code-input" class="retro-input" type="text" maxlength="10" placeholder="Ví dụ: BM6824" style="text-transform:uppercase;font-size:16px;text-align:center;">
+          <button type="button" id="btn-mp-join" class="retro-btn btn-hint">Kết Nối Vào Bàn</button>
+        </div>
+      </div>
+
+      <div id="mp-status-log" class="mp-status-log" aria-live="polite">
+        Hiện đang ở chế độ Bàn Đơn (1 người chơi cùng 3 Bot).
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" id="btn-mp-leave" class="retro-btn btn-pass" disabled>Rời Bàn Chung</button>
+      <button type="button" class="retro-btn" data-close-dialog>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- ================= HỘP THOẠI 3: DANH SÁCH 79 CÂU THU ÂM & THỬ GIỌNG ================= -->
+  <dialog id="voices-dialog" class="retro-dialog dialog-wide" closedby="any" aria-labelledby="voices-dialog-title">
+    <div class="dialog-header">
+      <h1 id="voices-dialog-title">Danh Sách 79 Câu Giọng Đọc Bài &amp; Phòng Thu Thử Giọng</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng danh sách giọng đọc">×</button>
+    </div>
+    <div class="dialog-body">
+      <p style="margin:0 0 8px;color:#ffeaa7;font-size:12.5px;">
+        Hệ thống ưu tiên phát file MP3 thu sẵn trong <code>assets/voices/male/</code> và <code>assets/voices/female/</code>. Khi chưa có file MP3, trò chơi tự động đọc bằng Web Speech API tiếng Việt. Bạn có thể bấm nghe thử hoặc thu âm trực tiếp bằng Micro ngay dưới đây:
+      </p>
+      <div class="voice-filter-bar">
+        <div id="voice-engine-summary" style="font-size:12px;color:#81ecec;"></div>
+        <div>
+          <label for="voice-category-filter" style="font-size:12px;font-weight:700;">Nhóm câu: </label>
+          <select id="voice-category-filter" class="retro-select">
+            <option value="ALL">Tất cả (79 câu)</option>
+            <option value="Bài lẻ">Bài lẻ (13 câu)</option>
+            <option value="Đôi">Đôi (13 câu)</option>
+            <option value="Ba con">Ba con (13 câu)</option>
+            <option value="Tứ quý">Tứ quý (13 câu)</option>
+            <option value="Sảnh">Sảnh (11 câu)</option>
+            <option value="Hàng &amp; Chặt">Hàng &amp; Chặt (7 câu)</option>
+            <option value="Trạng thái">Trạng thái (9 câu)</option>
+          </select>
+        </div>
+      </div>
+
+      <table class="voice-lines-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Nhóm</th>
+            <th>Tên file MP3</th>
+            <th>Câu đọc miền Nam</th>
+            <th>Nghe thử / Thu Micro</th>
+          </tr>
+        </thead>
+        <tbody id="voice-studio-tbody"></tbody>
+      </table>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="retro-btn" data-close-dialog autofocus>Đóng</button>
+    </div>
+  </dialog>
+
+  <!-- ================= HỘP THOẠI 4: LUẬT CHƠI TIẾN LÊN MIỀN NAM ================= -->
+  <dialog id="rules-dialog" class="retro-dialog dialog-wide" closedby="any" aria-labelledby="rules-dialog-title">
+    <div class="dialog-header">
+      <h1 id="rules-dialog-title">Luật Chơi Tiến Lên Miền Nam Truyền Thống</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng luật chơi">×</button>
+    </div>
+    <div class="dialog-body">
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;">
+        <li><strong>Bộ bài &amp; Thứ tự:</strong> 52 lá, chia đều 4 người (mỗi người 13 lá). Độ mạnh số tăng dần từ <strong>3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → J (Bồi) → Q (Đầm) → K (Già) → A (Át) → 2 (Heo)</strong>. Cùng số thì xét chất: <strong>Bích (♠) &lt; Chuồn (♣) &lt; Rô (♦) &lt; Cơ (♥)</strong>.</li>
+        <li><strong>Lượt mở màn:</strong> Ở ván đầu tiên, người giữ lá <strong>3 Bích (3♠)</strong> đánh trước và bắt buộc đánh tổ hợp có chứa 3♠. Từ ván sau, người Tới Nhất ván trước được mở bài tự do.</li>
+        <li><strong>Các tổ hợp hợp lệ:</strong> Bài lẻ, Đôi, Ba con (Sám cô), Sảnh (từ 3 lá liên tiếp trở lên, <em>không chứa lá 2</em>), Ba đôi thông, Bốn đôi thông, Tứ quý.</li>
+        <li><strong>Luật Chặt Heo &amp; Chặt Hàng:</strong>
+          <ul>
+            <li><strong>Ba đôi thông:</strong> Chặt được 1 con Heo, hoặc Ba đôi thông nhỏ hơn (cần vòng).</li>
+            <li><strong>Tứ quý:</strong> Chặt được 1 con Heo, Đôi Heo, Ba đôi thông bất kỳ, hoặc Tứ quý nhỏ hơn (cần vòng).</li>
+            <li><strong>Bốn đôi thông:</strong> Chặt được 1 con Heo, Đôi Heo, Ba đôi thông, Tứ quý và Bốn đôi thông nhỏ hơn — <strong>đặc quyền chặt KHÔNG CẦN VÒNG</strong> (kể cả khi đã bỏ lượt trước đó trong vòng).</li>
+          </ul>
+        </li>
+        <li><strong>Tới Trắng (Thắng ngay sau khi chia bài):</strong> Sảnh Rồng (3 tới Át), 6 Đôi thông, Tứ quý Heo, 5 Đôi thông, 4 Sám cô, 6 Đôi bất kỳ, hoặc Tứ quý 3 ở ván đầu tiên.</li>
+        <li><strong>Thối Heo / Thối Hàng / Cóng:</strong> Khi có người Tới kết thúc ván, người còn giữ Heo đen/đỏ, Tứ quý, Đôi thông trên tay bị tính phạt thối bài; chưa đánh được lá nào (còn nguyên 13 lá) bị phạt Cóng gấp đôi. <em>Trò chơi thuần giải trí bằng điểm vui, hoàn toàn không có cá cược hay đổi thưởng.</em></li>
+      </ul>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="retro-btn btn-play" data-close-dialog autofocus>Đã Hiểu</button>
+    </div>
+  </dialog>
+
+  <!-- ================= HỘP THOẠI 5: KẾT QUẢ CUỐI VÁN ================= -->
+  <dialog id="result-dialog" class="retro-dialog dialog-wide" closedby="closerequest" aria-labelledby="result-headline">
+    <div class="dialog-header">
+      <h1 id="result-headline">Kết Quả Ván Bài</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng bảng kết quả">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="result-summary-banner">
+        <div id="result-subline" style="font-weight:700;color:#ffeaa7;"></div>
+      </div>
+
+      <table class="result-table">
+        <thead>
+          <tr>
+            <th>Người chơi</th>
+            <th>Bài còn lại (Lật mở)</th>
+            <th>Chi tiết</th>
+            <th>Điểm vui</th>
+          </tr>
+        </thead>
+        <tbody id="result-tbody"></tbody>
+      </table>
+
+      <div id="result-chop-log" class="mp-status-log" style="display:none;margin-top:12px;"></div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="retro-btn" data-close-dialog>Xem Bàn</button>
+      <button type="button" id="btn-next-round-modal" class="retro-btn btn-play" autofocus>Chia Ván Mới</button>
+    </div>
+  </dialog>
+
+  <!-- Thư viện PeerJS hỗ trợ kết nối P2P bạn bè qua Internet cho cả Tiến Lên & Cờ Caro -->
+  <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <!-- Các module độc lập — tương thích 100% khi mở trực tiếp file index.html (file://) và GitHub Pages -->
+  <script defer src="js/constants.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="assets/voices/voice-manifest.js"></script>
+  <script defer src="js/rules.js"></script>
+  <script defer src="js/bot.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/voice.js"></script>
+  <script defer src="js/effects.js"></script>
+  <script defer src="js/multiplayer.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/caro.js"></script>
+</body>
+</html>

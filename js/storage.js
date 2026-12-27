@@ -1,0 +1,101 @@
+/**
+ * Module Lưu trữ Cài đặt & Thống kê ván chơi bằng localStorage
+ * Không sử dụng tài khoản, không lưu tiền tệ / cá cược.
+ */
+(function (global) {
+  'use strict';
+
+  const TLMN = (global.TLMN = global.TLMN || {});
+  const SETTINGS_KEY = 'tlmn_bigmax_classic_settings_v1';
+  const STATS_KEY = 'tlmn_bigmax_classic_stats_v1';
+
+  const DEFAULT_STATS = {
+    gamesPlayed: 0,
+    gamesWon: 0,
+    instantWins: 0,
+    pigsChopped: 0,
+    funScores: [1000, 1000, 1000, 1000] // Điểm vui giải trí (không nạp/đổi thưởng)
+  };
+
+  function safeParse(raw, fallback) {
+    if (!raw) return Object.assign({}, fallback);
+    try {
+      const parsed = JSON.parse(raw);
+      return Object.assign({}, fallback, parsed);
+    } catch (_) {
+      return Object.assign({}, fallback);
+    }
+  }
+
+  function loadSettings() {
+    const defaults = TLMN.Constants.DEFAULT_SETTINGS;
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(SETTINGS_KEY) : null;
+      const merged = safeParse(raw, defaults);
+      merged.masterVolume = Math.max(0, Math.min(1, Number(merged.masterVolume) || 0.85));
+      if (!['male', 'female'].includes(merged.playerVoiceGender)) {
+        merged.playerVoiceGender = 'male';
+      }
+      if (!['fast', 'normal', 'slow'].includes(merged.botSpeed)) {
+        merged.botSpeed = 'normal';
+      }
+      if (!['easy', 'medium', 'hard'].includes(merged.difficulty)) {
+        merged.difficulty = 'medium';
+      }
+      if (!['nhat_an_tat', 'xep_hang'].includes(merged.ruleSet)) {
+        merged.ruleSet = 'nhat_an_tat';
+      }
+      merged.playerName = String(merged.playerName || 'Đại Hiệp').trim().slice(0, 18) || 'Đại Hiệp';
+      return merged;
+    } catch (_) {
+      return Object.assign({}, defaults);
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      }
+    } catch (_) {
+      // Bỏ qua nếu trình duyệt chặn localStorage ở chế độ riêng tư nghiêm ngặt
+    }
+  }
+
+  function loadStats() {
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(STATS_KEY) : null;
+      const stats = safeParse(raw, DEFAULT_STATS);
+      if (!Array.isArray(stats.funScores) || stats.funScores.length !== 4) {
+        stats.funScores = [1000, 1000, 1000, 1000];
+      }
+      return stats;
+    } catch (_) {
+      return JSON.parse(JSON.stringify(DEFAULT_STATS));
+    }
+  }
+
+  function saveStats(stats) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+      }
+    } catch (_) {
+      // Bỏ qua lỗi ghi
+    }
+  }
+
+  function resetStats() {
+    const fresh = JSON.parse(JSON.stringify(DEFAULT_STATS));
+    saveStats(fresh);
+    return fresh;
+  }
+
+  TLMN.Storage = {
+    loadSettings,
+    saveSettings,
+    loadStats,
+    saveStats,
+    resetStats
+  };
+})(window);
