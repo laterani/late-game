@@ -237,14 +237,27 @@
       const caroRoom = params.get('caroRoom');
 
       if (caroRoom) {
+        const cleanCode = caroRoom.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         switchGameView('caro');
         setPlayMode('online');
         const roomInp = document.getElementById('caro-room-input');
-        if (roomInp) roomInp.value = caroRoom.toUpperCase();
+        if (roomInp) roomInp.value = cleanCode;
       } else if (requestedGame === 'caro' || global.location.hash === '#caro') {
         switchGameView('caro');
       }
     } catch (_) {}
+  }
+
+  function joinRoomDirect(playerName, roomCode) {
+    switchGameView('caro');
+    if (state.playMode !== 'online') {
+      setPlayMode('online');
+    }
+    const nameInput = document.getElementById('caro-player-name');
+    const roomInput = document.getElementById('caro-room-input');
+    if (nameInput) nameInput.value = playerName;
+    if (roomInput) roomInput.value = roomCode;
+    joinOrCreateOnlineRoom();
   }
 
   function setPlayMode(newMode) {
@@ -677,11 +690,23 @@
       sendP2pPacket({ type: 'PEER_LEFT' });
     }
     cleanupOnlineConnections();
+    clearInviteQueryParams('caroRoom');
     state.gameActive = false;
     state.winningCells = [];
     state.lastMoveIndex = -1;
     renderBoardGrid();
     updateSidebarUI('Đã rời phòng Caro trực tuyến.');
+  }
+
+  function clearInviteQueryParams(paramName) {
+    try {
+      if (!global.history || !global.history.replaceState) return;
+      const url = new URL(global.location.href);
+      if (url.searchParams.has(paramName)) {
+        url.searchParams.delete(paramName);
+        global.history.replaceState({}, '', url.toString());
+      }
+    } catch (_) {}
   }
 
   // --- Nhánh 1: Kết nối qua Socket.io (tương thích 100% với server.js của simieeeee/caro-multiplayer-game) ---
@@ -1306,6 +1331,7 @@
   TLMN.Caro = {
     BOARD_CONFIGS,
     switchGameView,
+    joinRoomDirect,
     checkWinAt,
     checkDraw,
     chooseBotMove,

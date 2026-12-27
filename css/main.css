@@ -775,6 +775,41 @@ dialog::backdrop {
   width: min(820px, 94vw);
 }
 
+.retro-dialog.dialog-compact {
+  width: min(390px, 92vw);
+}
+
+.invite-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+
+.invite-room-desc {
+  margin: 0;
+  color: #ffeaa7;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.invite-nickname-input {
+  width: 100%;
+  font-size: 16px;
+  padding: 10px 14px;
+  text-align: center;
+}
+
+.invite-dialog-footer {
+  justify-content: center;
+  padding: 10px 20px 16px;
+}
+
+.invite-submit-btn {
+  width: 100%;
+}
+
 .retro-dialog[open] {
   display: flex;
   flex-direction: column;

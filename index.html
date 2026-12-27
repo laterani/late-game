@@ -316,6 +316,37 @@
   <!-- LỚP HIỆU ỨNG BAY BÀI, VỆT CHÉM CHẶT HEO & PHÁO GIẤY -->
   <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
 
+  <!-- ================= HỘP THOẠI VÀO NHANH KHI MỞ LINK MỜI ================= -->
+  <dialog id="invite-join-dialog" class="retro-dialog dialog-compact" closedby="closerequest" aria-labelledby="invite-dialog-title">
+    <div class="dialog-header">
+      <h1 id="invite-dialog-title">Vào Bàn Cùng Bạn Bè</h1>
+      <button type="button" class="dialog-close-btn" data-close-dialog aria-label="Đóng">×</button>
+    </div>
+    <form id="invite-join-form">
+      <div class="dialog-body invite-dialog-body">
+        <p id="invite-room-desc" class="invite-room-desc">
+          Nhập nickname của bạn để vào chơi ngay:
+        </p>
+        <input
+          id="invite-nickname-input"
+          class="retro-input invite-nickname-input"
+          type="text"
+          maxlength="18"
+          required
+          placeholder="Nhập nickname của bạn..."
+          autocomplete="nickname"
+          aria-label="Nickname của bạn"
+          autofocus
+        >
+      </div>
+      <div class="dialog-footer invite-dialog-footer">
+        <button type="submit" id="btn-invite-submit" class="retro-btn btn-play invite-submit-btn">
+          Vào Chơi Ngay
+        </button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ================= HỘP THOẠI 1: CÀI ĐẶT ================= -->
   <dialog id="settings-dialog" class="retro-dialog" closedby="any" aria-labelledby="settings-dialog-title">
     <div class="dialog-header">

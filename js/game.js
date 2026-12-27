@@ -42,6 +42,7 @@
 
   // Bản sao hiển thị dành riêng cho Khách (Guest) khi chơi trong bàn của bạn bè
   let guestViewSnapshot = null;
+  let pendingInviteTarget = null; // { game: 'tlmn' | 'caro', code: string }
 
   function init() {
     settings = TLMN.Storage.loadSettings();
@@ -64,10 +65,15 @@
     bindDOMEvents();
     setupMultiplayerHooks();
     populateSettingsForm();
-    checkUrlInviteParam();
 
-    // Khởi động ván đầu tiên ngay khi vào trang
-    startNewRound(true);
+    const hasInvite = checkUrlInviteParam();
+    if (hasInvite) {
+      // Đang mở từ link mời bạn bè -> hiển thị bàn chờ yên tĩnh, nhập Nickname xong là vào bàn luôn!
+      refreshAllUI();
+    } else {
+      // Khởi động ván đơn đầu tiên ngay khi vào trang
+      startNewRound(true);
+    }
   }
 
   function initSeatsRoster(onlineFriendsBySeat) {
@@ -272,11 +278,65 @@
       clearAutoNextCountdown();
       state.waitingFriendsBySeat = {};
       TLMN.Multiplayer.leaveRoom();
+      clearRoomQueryParam();
       guestViewSnapshot = null;
       initSeatsRoster({});
       refreshMultiplayerDialogUI();
       startNewRound(true);
     });
+
+    // Form vào nhanh chỉ cần nhập Nickname khi mở từ Link mời bạn bè
+    const inviteForm = document.getElementById('invite-join-form');
+    const inviteDialog = document.getElementById('invite-join-dialog');
+    if (inviteForm) {
+      inviteForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nickInp = document.getElementById('invite-nickname-input');
+        const nickname = (nickInp && nickInp.value.trim().slice(0, 18)) || '';
+        if (!nickname) {
+          if (nickInp) nickInp.focus();
+          return;
+        }
+
+        settings.playerName = nickname;
+        TLMN.Storage.saveSettings(settings);
+        if (state.seats[0]) state.seats[0].name = nickname;
+        populateSettingsForm();
+
+        const mpNick = document.getElementById('mp-nickname-input');
+        if (mpNick) mpNick.value = nickname;
+
+        const target = pendingInviteTarget;
+        pendingInviteTarget = null;
+        TLMN.UI.closeModal('invite-join-dialog');
+        TLMN.Audio.unlock();
+
+        if (!target) return;
+
+        if (target.game === 'caro' && TLMN.Caro && typeof TLMN.Caro.joinRoomDirect === 'function') {
+          TLMN.Caro.joinRoomDirect(nickname, target.code);
+        } else {
+          TLMN.Multiplayer.joinRoom(target.code, {
+            name: nickname,
+            gender: settings.playerVoiceGender
+          });
+          refreshMultiplayerDialogUI();
+        }
+      });
+    }
+
+    if (inviteDialog) {
+      inviteDialog.addEventListener('close', () => {
+        // Nếu người dùng đóng hộp thoại lời mời mà không tham gia phòng -> bắt đầu ván đơn với Máy
+        if (pendingInviteTarget) {
+          const wasTlmn = pendingInviteTarget.game === 'tlmn';
+          pendingInviteTarget = null;
+          if (wasTlmn && TLMN.Multiplayer.getState().mode === 'solo' && state.phase === 'IDLE') {
+            startNewRound(true);
+          }
+        }
+      });
+    }
   }
 
   function copyInviteLinkWithFeedback() {
@@ -371,17 +431,71 @@
     }
   }
 
+  function clearRoomQueryParam() {
+    try {
+      if (!global.history || !global.history.replaceState) return;
+      const url = new URL(global.location.href);
+      if (url.searchParams.has('room')) {
+        url.searchParams.delete('room');
+        global.history.replaceState({}, '', url.toString());
+      }
+    } catch (_) {}
+  }
+
   function checkUrlInviteParam() {
     try {
       const params = new URLSearchParams(global.location.search);
-      const invitedRoom = params.get('room');
-      if (invitedRoom) {
-        const codeInp = document.getElementById('mp-join-code-input');
-        if (codeInp) codeInp.value = invitedRoom.toUpperCase();
-        refreshMultiplayerDialogUI();
-        TLMN.UI.openModal('multiplayer-dialog');
+      const invitedTlmnRoom = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const invitedCaroRoom = (params.get('caroRoom') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+      if (!invitedTlmnRoom && !invitedCaroRoom) {
+        return false;
       }
-    } catch (_) {}
+
+      const isCaro = Boolean(invitedCaroRoom);
+      const code = isCaro ? invitedCaroRoom : invitedTlmnRoom;
+      pendingInviteTarget = {
+        game: isCaro ? 'caro' : 'tlmn',
+        code
+      };
+
+      if (!isCaro) {
+        const codeInp = document.getElementById('mp-join-code-input');
+        if (codeInp) codeInp.value = code;
+      }
+
+      const titleEl = document.getElementById('invite-dialog-title');
+      const descEl = document.getElementById('invite-room-desc');
+      const nickInp = document.getElementById('invite-nickname-input');
+
+      if (titleEl) {
+        titleEl.textContent = isCaro
+          ? `Vào Phòng Cờ Caro #${code}`
+          : `Vào Bàn Tiến Lên #${code}`;
+      }
+      if (descEl) {
+        descEl.textContent = 'Nhập nickname của bạn để vào chơi ngay:';
+      }
+      if (nickInp) {
+        // Nếu người chơi đã từng đặt tên riêng trước đó thì điền sẵn và bôi đen để nhấn Enter vào ngay hoặc gõ đè tức thì
+        if (settings.playerName && settings.playerName !== 'Đại Hiệp') {
+          nickInp.value = settings.playerName;
+        } else {
+          nickInp.value = '';
+        }
+      }
+
+      TLMN.UI.openModal('invite-join-dialog');
+      if (nickInp) {
+        global.setTimeout(() => {
+          nickInp.focus();
+          if (nickInp.value) nickInp.select();
+        }, 30);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /**
@@ -1595,6 +1709,8 @@
 
     if (isWaitingGuest) {
       feedbackText = 'Bạn đã vào phòng! Đang chờ ván hiện tại kết thúc để chia bài cho bạn...';
+    } else if (phase === 'IDLE') {
+      feedbackText = 'Nhập nickname để vào bàn cùng bạn bè...';
     } else if (phase === 'DEALING') {
       feedbackText = 'Đang xào và chia bài 52 lá...';
     } else if (phase === 'FINISHED') {
