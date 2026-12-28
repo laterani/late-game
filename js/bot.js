@@ -475,7 +475,9 @@
   }
 
   /**
-   * Hàm hỗ trợ nút "Gợi ý" cho người chơi thật (sử dụng chung bộ phân tích thông minh và cho phép xoay vòng phương án)
+   * Đề xuất nước đi tự động tối ưu cho người chơi khi tới lượt:
+   * - Mở vòng mới: Ưu tiên Sảnh tự nhiên -> Ba con / Đôi tự nhiên -> Con lẻ nhỏ không xé bộ (giữ Hàng & Heo lại cuối)
+   * - Đỡ bài trên bàn: Ưu tiên Hàng chặt Heo -> Sảnh / Đôi / Con lẻ vừa đủ thắng mà không xé bộ mạnh
    */
   function suggestMovesForPlayer(playerHand, currentCombo, options) {
     const validMoves = TLMN.Rules.generateValidMoves(playerHand, currentCombo, options);
@@ -483,20 +485,45 @@
 
     const plan = partitionHand(playerHand);
 
-    // Chấm điểm sao cho phương án đầu tiên là hợp lý nhất (ưu tiên chặt heo / không xé hàng / thoát bài gọn)
     const scored = validMoves.map((m) => {
       let priority = 0;
-      if (m.length === playerHand.length) priority += 1000;
-      if (m.isChop) priority += 500;
-      priority -= computeBreakPenalty(playerHand, m, plan) * 3;
-      if (!currentCombo) {
-        priority += m.length * 8 - m.highPower;
-        if (m.isSpecial) priority -= 200;
-        if (m.rankIndex === RANK_2_INDEX) priority -= 120;
-      } else {
-        priority -= m.highPower;
-        if (m.rankIndex === RANK_2_INDEX && currentCombo.rankIndex < 9) priority -= 40;
+
+      // 1. Nước đánh 1 phát hết sạch bài trên tay (Tới luôn!) -> ưu tiên tuyệt đối
+      if (m.length === playerHand.length) {
+        priority += 2500;
       }
+
+      // 2. Cơ hội chặt Heo / Đôi Heo / Hàng -> ưu tiên rất cao (chọn hàng vừa đủ nhỏ trước)
+      if (m.isChop) {
+        priority += 700 - m.highPower;
+      }
+
+      // 3. Tránh xé Sảnh, Tứ quý, Đôi thông, Sám, Đôi có sẵn nếu còn phương án tự nhiên khác
+      priority -= computeBreakPenalty(playerHand, m, plan) * 4;
+
+      if (!currentCombo) {
+        // MỞ VÒNG MỚI: Ưu tiên Sảnh -> Ba con / Đôi -> Bài lẻ (giữ Hàng & Heo lại sau cùng)
+        if (m.isSpecial) {
+          priority -= 450;
+        } else if (m.rankIndex === RANK_2_INDEX) {
+          priority -= 280 + m.highPower;
+        } else if (m.type === COMBO_TYPES.STRAIGHT) {
+          priority += 190 + m.length * 10 - m.highPower;
+        } else if (m.type === COMBO_TYPES.TRIPLE) {
+          priority += 130 - m.highPower;
+        } else if (m.type === COMBO_TYPES.PAIR) {
+          priority += 115 - m.highPower;
+        } else {
+          priority += 55 - m.highPower;
+        }
+      } else {
+        // ĐỠ BÀI TRÊN BÀN: Chọn sảnh / đôi / con bài nhỏ nhất vừa đủ thắng, hạn chế tung Heo đè bài quá nhỏ
+        priority -= m.highPower;
+        if (m.rankIndex === RANK_2_INDEX && currentCombo.rankIndex < 11) {
+          priority -= 85;
+        }
+      }
+
       return { move: m, priority };
     });
 

@@ -46,7 +46,8 @@
     chopHistory: [],
     selectedPowers: new Set(),
     sortMode: 'rank', // 'rank' | 'group'
-    hintIndex: 0,
+    lastAutoSuggestTurnKey: '',
+    lastTurnHadValidMove: true,
     botTimerId: null,
     autoNextIntervalId: null,
     autoNextRemainingSec: 0
@@ -106,7 +107,7 @@
     state.playedCardsHistory = [];
     state.chopHistory = [];
     state.selectedPowers.clear();
-    state.hintIndex = 0;
+    state.lastAutoSuggestTurnKey = '';
 
     syncHostToGuests({ type: 'WAITING_START' });
     refreshAllUI();
@@ -243,10 +244,9 @@
       btnStartGame.addEventListener('click', handleStartGameClick);
     }
 
-    // 5 nút thao tác chính dưới bàn
+    // 4 nút thao tác chính dưới bàn (tự động nhô bài gợi ý khi tới lượt, không cần nút Gợi ý)
     document.getElementById('btn-play').addEventListener('click', handleHumanPlayClick);
     document.getElementById('btn-pass').addEventListener('click', handleHumanPassClick);
-    document.getElementById('btn-hint').addEventListener('click', handleHintClick);
     document.getElementById('btn-sort').addEventListener('click', handleSortClick);
     document.getElementById('btn-restart').addEventListener('click', () => {
       clearAutoNextCountdown();
@@ -487,7 +487,6 @@
    * Xử lý phím tắt bàn phím Tiến Lên Miền Nam:
    * - Enter / Space: Đánh bài
    * - B: Bỏ lượt
-   * - G: Gợi ý
    * - S: Sắp xếp
    * - Esc: Bỏ chọn toàn bộ lá bài đang chọn
    */
@@ -502,7 +501,6 @@
 
     const btnPlay = document.getElementById('btn-play');
     const btnPass = document.getElementById('btn-pass');
-    const btnHint = document.getElementById('btn-hint');
     const btnSort = document.getElementById('btn-sort');
 
     if (e.key === 'Escape') {
@@ -542,11 +540,6 @@
       if (btnPass && !btnPass.disabled) {
         e.preventDefault();
         handleHumanPassClick();
-      }
-    } else if (lower === 'g') {
-      if (btnHint && !btnHint.disabled) {
-        e.preventDefault();
-        handleHintClick();
       }
     } else if (lower === 's') {
       if (btnSort && !btnSort.disabled) {
@@ -906,7 +899,7 @@
     state.playedCardsHistory = [];
     state.chopHistory = [];
     state.selectedPowers.clear();
-    state.hintIndex = 0;
+    state.lastAutoSuggestTurnKey = '';
 
     if (state.isFirstRoundOfSession || state.lastWinnerSeat < 0 || state.lastWinnerSeat > 3) {
       state.currentTurnSeat = TLMN.Rules.findThreeSpadesHolder(state.hands);
@@ -1076,7 +1069,6 @@
     state.lastActorSeat = seat;
     state.mustIncludeThreeSpades = false;
     state.declinedNoRoundChop.clear();
-    state.hintIndex = 0;
 
     state.passedInTrick[seat] = false;
 
@@ -1462,33 +1454,7 @@
     }
   }
 
-  // ================= NÚT GỢI Ý, SẮP XẾP & BẤM ĐÚP CHỌN BỘ =================
-
-  function handleHintClick() {
-    const myHand = getLocalPlayerHand();
-    if (myHand.length === 0) return;
-    const targetCombo = getLocalCurrentCombo();
-    const hasPassed = getLocalHasPassed();
-    const must3S = getLocalMustInclude3Spades();
-
-    const suggestions = TLMN.Bot.suggestMovesForPlayer(myHand, targetCombo, {
-      hasPassedInTrick: hasPassed,
-      mustIncludeThreeSpades: must3S
-    });
-
-    TLMN.Audio.play('click');
-
-    if (suggestions.length === 0) {
-      state.selectedPowers.clear();
-      refreshAllUI('Bạn không có tổ hợp nào lớn hơn bài trên bàn. Hãy bấm Bỏ lượt (B)!', 'invalid');
-      return;
-    }
-
-    const pick = suggestions[state.hintIndex % suggestions.length];
-    state.hintIndex = (state.hintIndex + 1) % suggestions.length;
-    state.selectedPowers = new Set(pick.cards.map((c) => c.power));
-    refreshAllUI();
-  }
+  // ================= SẮP XẾP & BẤM ĐÚP CHỌN BỘ =================
 
   function handleDoubleClickCard(anchorCard) {
     const myHand = getLocalPlayerHand();
@@ -1824,6 +1790,50 @@
     TLMN.UI.renderLiveRoomBar(buildLiveRoomBarData(mp, seatsForView, mySeat));
 
     const myHand = getLocalPlayerHand();
+    const isMyTurn = !isWaitingGuest && phase === 'PLAYING' && currentTurnSeat === mySeat;
+    const hasPassed = getLocalHasPassed();
+    const must3S = getLocalMustInclude3Spades();
+
+    // Tự động nhô Sảnh / Đôi / Con bài tối ưu ngay khi tới lượt người chơi!
+    if (!isMyTurn) {
+      state.lastAutoSuggestTurnKey = '';
+      state.lastTurnHadValidMove = true;
+    } else {
+      const comboSig = curCombo ? curCombo.cards.map((c) => c.power).join(',') : 'LEAD';
+      const turnKey = `${roundNumber}:${mySeat}:${comboSig}:${myHand.length}:${hasPassed ? 1 : 0}:${must3S ? 1 : 0}`;
+      if (state.lastAutoSuggestTurnKey !== turnKey) {
+        state.lastAutoSuggestTurnKey = turnKey;
+
+        const suggestions = TLMN.Bot.suggestMovesForPlayer(myHand, curCombo, {
+          hasPassedInTrick: hasPassed,
+          mustIncludeThreeSpades: must3S
+        });
+        state.lastTurnHadValidMove = suggestions.length > 0;
+
+        // Nếu người chơi đã tự chọn sẵn một bộ bài HỢP LỆ từ trước thì giữ nguyên, ngược lại tự chọn ngay bộ gợi ý tốt nhất
+        const preSelectedCards = myHand.filter((c) => state.selectedPowers.has(c.power));
+        let keepPreSelected = false;
+        if (preSelectedCards.length > 0) {
+          const preAnalyzed = TLMN.Rules.analyzeCombo(preSelectedCards);
+          if (preAnalyzed.valid) {
+            const preCheck = TLMN.Rules.canBeatCombo(preAnalyzed, curCombo, {
+              hasPassedInTrick: hasPassed,
+              mustIncludeThreeSpades: must3S
+            });
+            keepPreSelected = preCheck.ok;
+          }
+        }
+
+        if (!keepPreSelected) {
+          if (suggestions.length > 0) {
+            state.selectedPowers = new Set(suggestions[0].cards.map((c) => c.power));
+          } else {
+            state.selectedPowers.clear();
+          }
+        }
+      }
+    }
+
     TLMN.UI.renderPlayerHand(myHand, state.selectedPowers, {
       onToggleCard: (card) => {
         TLMN.Audio.play('click');
@@ -1853,10 +1863,7 @@
       lastActorSeat >= 0 && seatsForView[lastActorSeat] ? seatsForView[lastActorSeat].name : '';
     TLMN.UI.renderCenterTable(curCombo, prevCombo, lastActorName);
 
-    const isMyTurn = !isWaitingGuest && phase === 'PLAYING' && currentTurnSeat === mySeat;
     const selectedCards = myHand.filter((c) => state.selectedPowers.has(c.power));
-    const hasPassed = getLocalHasPassed();
-    const must3S = getLocalMustInclude3Spades();
 
     let canPlay = false;
     let feedbackText = '';
@@ -1875,7 +1882,10 @@
       feedbackText = 'Ván bài đã kết thúc — Bấm Chơi lại để chia ván mới!';
     } else if (selectedCards.length === 0) {
       if (isMyTurn) {
-        if (must3S) {
+        if (!state.lastTurnHadValidMove && curCombo) {
+          feedbackText = 'Không có bài lớn hơn trên bàn — Hãy bấm Bỏ lượt (B)!';
+          feedbackTone = 'invalid';
+        } else if (must3S) {
           feedbackText = 'Lượt của bạn: Mở ván đầu tiên (bắt buộc chọn bộ có lá 3♠)';
         } else if (!curCombo) {
           feedbackText = 'Lượt của bạn: Mở vòng mới tự do! (Đúp lá bài để chọn nhanh cả bộ)';
@@ -1964,7 +1974,6 @@
       feedbackTone,
       canPlay,
       canPass: isMyTurn && Boolean(curCombo),
-      canHint: isMyTurn && myHand.length > 0,
       canSort: myHand.length > 1,
       canRestart:
         !isWaitingGuest &&

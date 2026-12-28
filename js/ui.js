@@ -607,7 +607,6 @@
     const feedbackBar = document.getElementById('hand-feedback-bar');
     const btnPlay = document.getElementById('btn-play');
     const btnPass = document.getElementById('btn-pass');
-    const btnHint = document.getElementById('btn-hint');
     const btnSort = document.getElementById('btn-sort');
     const btnRestart = document.getElementById('btn-restart');
 
@@ -620,7 +619,6 @@
 
     if (btnPlay) btnPlay.disabled = !controlState.canPlay;
     if (btnPass) btnPass.disabled = !controlState.canPass;
-    if (btnHint) btnHint.disabled = !controlState.canHint;
     if (btnSort) btnSort.disabled = !controlState.canSort;
     if (btnRestart) btnRestart.disabled = !controlState.canRestart;
   }

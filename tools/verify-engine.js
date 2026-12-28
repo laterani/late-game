@@ -268,6 +268,17 @@ assert(
   'Đúp vào lá J khi bàn đang đánh Đôi 5 phải chọn ngay Đôi J!'
 );
 
+// Kiểm tra tự động gợi ý khi tới lượt: Ưu tiên Sảnh -> Đôi -> Con lẻ
+const autoSuggestStraight = Bot.suggestMovesForPlayer(testHand, null, {});
+assert.strictEqual(autoSuggestStraight[0].type, COMBO_TYPES.STRAIGHT, 'Có Sảnh phải tự gợi ý Sảnh khi mở vòng!');
+const handWithPairNoStraight = cards('4S 8C 8D QH 2S');
+const autoSuggestPair = Bot.suggestMovesForPlayer(handWithPairNoStraight, null, {});
+assert.strictEqual(autoSuggestPair[0].type, COMBO_TYPES.PAIR, 'Không có Sảnh nhưng có Đôi phải tự gợi ý Đôi!');
+const handOnlySingles = cards('4S 7D 10C KH 2S');
+const autoSuggestSingle = Bot.suggestMovesForPlayer(handOnlySingles, null, {});
+assert.strictEqual(autoSuggestSingle[0].type, COMBO_TYPES.SINGLE, 'Chỉ có lẻ phải tự gợi ý lá lẻ nhỏ nhất!');
+assert.strictEqual(autoSuggestSingle[0].cards[0].id, '4S');
+
 console.log('9. Kiểm tra tạo tên tự động & khử trùng lặp tên 100% trong cùng ván bài...');
 const usedSet = new Set();
 const n1 = Constants.makeUniqueName('Minh', usedSet, 18);
