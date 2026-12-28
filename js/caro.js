@@ -158,6 +158,19 @@
       }
       renderBoardGrid();
       updateSidebarUI();
+      // Nếu sang sảnh Caro ở chế độ Đấu Máy mà Máy đi trước (O) và bàn đang trống -> Máy đánh nước mở màn
+      if (
+        state.playMode === 'bot' &&
+        state.gameActive &&
+        state.currentPlayer === 'O' &&
+        state.board.every((c) => c === '')
+      ) {
+        clearBotTimer();
+        state.botTimer = global.setTimeout(() => {
+          const botIdx = chooseBotMove(state.board, state.boardSize, state.winCondition, state.botDifficulty);
+          if (botIdx >= 0) applyLocalMove(botIdx);
+        }, 260);
+      }
     } else {
       if (caroView) caroView.hidden = true;
       if (tlmnView) tlmnView.hidden = false;
@@ -349,7 +362,7 @@
     renderBoardGrid();
     updateSidebarUI();
 
-    if (state.playMode === 'bot' && state.currentPlayer === 'O') {
+    if (state.activeView === 'caro' && state.playMode === 'bot' && state.currentPlayer === 'O') {
       state.botTimer = global.setTimeout(() => {
         const botIdx = chooseBotMove(state.board, state.boardSize, state.winCondition, state.botDifficulty);
         if (botIdx >= 0) {

@@ -324,9 +324,16 @@
 
     const turnHud = document.getElementById('table-turn-hud');
     if (turnHud) {
-      const activePlayer = seats[currentTurnSeat];
-      const activeName = activePlayer ? activePlayer.name : '---';
-      turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • Lượt: <strong>${escapeHtml(activeName)}</strong>`;
+      if (viewState.phase === 'WAITING_START' || viewState.phase === 'IDLE') {
+        turnHud.innerHTML =
+          roomMode === 'guest'
+            ? `Phòng <strong>#${escapeHtml(roomCode)}</strong> • Chờ chủ bàn bấm <strong>Bắt đầu</strong>...`
+            : 'Bàn đã sẵn sàng • Bấm <strong>Bắt đầu</strong> để chia bài';
+      } else {
+        const activePlayer = seats[currentTurnSeat];
+        const activeName = activePlayer ? activePlayer.name : '---';
+        turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • Lượt: <strong>${escapeHtml(activeName)}</strong>`;
+      }
     }
 
     for (let s = 0; s < 4; s++) {
@@ -682,12 +689,38 @@
       .replace(/"/g, '&quot;');
   }
 
+  /**
+   * Hiển thị / ẩn nút BẮT ĐẦU VÁN CHƠI ở chính giữa bàn bài
+   */
+  function updateStartOverlay(overlayState) {
+    const wrap = document.getElementById('table-start-overlay');
+    const btn = document.getElementById('btn-start-game');
+    const hint = document.getElementById('table-start-hint');
+    if (!wrap) return;
+
+    if (!overlayState || !overlayState.visible) {
+      wrap.hidden = true;
+      return;
+    }
+
+    wrap.hidden = false;
+    if (btn) {
+      btn.hidden = Boolean(overlayState.hideButton);
+      btn.disabled = !overlayState.canStart;
+      btn.textContent = overlayState.buttonLabel || '▶ BẮT ĐẦU VÁN CHƠI';
+    }
+    if (hint) {
+      hint.textContent = overlayState.hintText || '';
+    }
+  }
+
   TLMN.UI = {
     initDialogs,
     openModal,
     closeModal,
     showToast,
     renderLiveRoomBar,
+    updateStartOverlay,
     createCardElement,
     seatToVisualPos,
     renderSeats,

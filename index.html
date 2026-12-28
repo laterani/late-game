@@ -157,12 +157,22 @@
         </div>
       </div>
 
-      <!-- KHU VỰC BÀI ĐÁNH RA GIỮA BÀN -->
+      <!-- KHU VỰC BÀI ĐÁNH RA GIỮA BÀN & NÚT BẮT ĐẦU VÁN CHƠI -->
       <div id="center-play-zone" class="center-play-zone">
         <div id="previous-trick-cards" class="previous-trick-cards" aria-hidden="true"></div>
         <div id="current-trick-cards" class="current-trick-cards" aria-label="Bài đang đánh trên bàn"></div>
         <div id="trick-owner-caption" class="trick-owner-caption"></div>
         <div id="center-callout-banner" class="center-callout-banner" aria-live="assertive"></div>
+
+        <!-- Khung nút Bắt đầu giữa bàn trước ván đầu tiên -->
+        <div id="table-start-overlay" class="table-start-overlay">
+          <button type="button" id="btn-start-game" class="retro-btn btn-play table-start-btn">
+            ▶ BẮT ĐẦU VÁN CHƠI
+          </button>
+          <div id="table-start-hint" class="table-start-hint">
+            Nhấn Bắt đầu để chia bài • Các ván tiếp theo tự động chia
+          </div>
+        </div>
       </div>
 
       <!-- GHẾ DƯỚI (NGƯỜI CHƠI CHÍNH — Góc dưới bên trái mặt bàn) -->
