@@ -275,8 +275,9 @@ const n2 = Constants.makeUniqueName('minh', usedSet, 18);
 const n3 = Constants.makeUniqueName('  MINH  ', usedSet, 18);
 const n4 = Constants.makeUniqueName('Minh (2)', usedSet, 18);
 assert.strictEqual(n1, 'Minh');
-assert.strictEqual(n2, 'Minh (2)');
-assert.strictEqual(n3, 'minh (3)'.toLowerCase() === n3.toLowerCase() ? n3 : '');
+assert.strictEqual(n2, 'minh (2)');
+assert.strictEqual(n3, 'MINH (3)');
+assert.strictEqual(n4, 'Minh (4)');
 assert.strictEqual(new Set([n1, n2, n3, n4].map(Constants.normalizeNameKey)).size, 4);
 
 // Tên tự động không bao giờ trùng tên 3 Bot mặc định
