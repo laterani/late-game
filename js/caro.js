@@ -317,7 +317,7 @@
       state.lastMoveIndex = -1;
       state.winningCells = [];
       renderBoardGrid();
-      updateSidebarUI('Nhập tên và bấm Tạo / Vào phòng để đấu Caro trực tuyến!');
+      updateSidebarUI('Tạo hoặc vào phòng');
     } else {
       resetLocalOrBotBoard(true);
     }
@@ -483,7 +483,7 @@
         );
       }
 
-      updateSidebarUI(`🎉 ${winnerName} (${symbol}) thắng! (${state.winCondition} ô liên tiếp)`, `win-${symbol.toLowerCase()}`);
+      updateSidebarUI(`🎉 ${winnerName} thắng!`, `win-${symbol.toLowerCase()}`);
       return;
     }
 
@@ -1272,9 +1272,9 @@
     if (state.playMode === 'bot') {
       const humanName = saved.playerName || 'Bạn';
       if (sym === 'X') return humanName;
-      return TLMN.Constants.normalizeNameKey(humanName) === TLMN.Constants.normalizeNameKey('Máy (Kỳ Thủ)')
+      return TLMN.Constants.normalizeNameKey(humanName) === TLMN.Constants.normalizeNameKey('Máy')
         ? 'Máy Caro'
-        : 'Máy (Kỳ Thủ)';
+        : 'Máy';
     }
     return sym === 'X' ? 'Người chơi X' : 'Người chơi O';
   }
@@ -1358,7 +1358,7 @@
     const copyBtn = document.getElementById('btn-caro-copy-room');
     const leaveBtn = document.getElementById('btn-caro-leave-room');
     if (roomLabel) {
-      roomLabel.textContent = state.online.roomId || 'CHƯA VÀO';
+      roomLabel.textContent = state.online.roomId || '---';
     }
     if (copyBtn) copyBtn.disabled = !state.online.roomId;
     if (leaveBtn) leaveBtn.disabled = !state.online.roomId;
@@ -1378,15 +1378,15 @@
     }
 
     if (state.playMode === 'online' && !state.online.connected) {
-      statusEl.textContent = 'Chưa kết nối phòng trực tuyến.';
+      statusEl.textContent = 'Chưa vào phòng';
     } else if (state.gameActive) {
       if (state.playMode === 'online') {
         statusEl.textContent =
           state.currentPlayer === state.online.mySymbol
             ? `Lượt của bạn (${state.online.mySymbol})`
-            : `Đang chờ ${getDisplayNameForSymbol(state.currentPlayer)} (${state.currentPlayer}) đánh...`;
+            : `Lượt: ${getDisplayNameForSymbol(state.currentPlayer)} (${state.currentPlayer})`;
       } else {
-        statusEl.textContent = `Lượt của: ${getDisplayNameForSymbol(state.currentPlayer)} (${state.currentPlayer})`;
+        statusEl.textContent = `Lượt: ${getDisplayNameForSymbol(state.currentPlayer)} (${state.currentPlayer})`;
       }
     }
   }

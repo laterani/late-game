@@ -303,19 +303,19 @@
       }
     }
 
-    // Thông báo lỗi cụ thể dễ hiểu cho người chơi
+    // Thông báo lỗi ngắn gọn
     if (sorted.some((c) => c.rankIndex === RANK_2_INDEX) && n >= 3) {
       return {
         type: COMBO_TYPES.INVALID,
         valid: false,
-        reason: 'Trong Tiến Lên Miền Nam, lá 2 (Heo) không được ghép vào Sảnh hoặc Đôi thông.'
+        reason: 'Heo không được ghép vào Sảnh hoặc Đôi thông'
       };
     }
 
     return {
       type: COMBO_TYPES.INVALID,
       valid: false,
-      reason: 'Tổ hợp bài đã chọn không hợp lệ theo luật Tiến Lên Miền Nam.'
+      reason: 'Bài chọn không hợp lệ'
     };
   }
 
@@ -328,7 +328,7 @@
     const opts = Object.assign({ hasPassedInTrick: false, mustIncludeThreeSpades: false }, options);
 
     if (!candidate || !candidate.valid) {
-      return { ok: false, isChop: false, chopType: null, reason: candidate ? candidate.reason : 'Bài không hợp lệ.' };
+      return { ok: false, isChop: false, chopType: null, reason: candidate ? candidate.reason : 'Bài không hợp lệ' };
     }
 
     // Kiểm tra bắt buộc có 3 Bích ở lượt mở màn ván đầu tiên
@@ -339,7 +339,7 @@
           ok: false,
           isChop: false,
           chopType: null,
-          reason: 'Lượt đầu tiên bắt buộc phải đánh bài có chứa lá 3 Bích (3♠).'
+          reason: 'Ván đầu phải đánh bài có 3♠'
         };
       }
     }
@@ -347,7 +347,7 @@
     // Mở vòng mới (bàn đang trống)
     if (!target) {
       if (opts.hasPassedInTrick) {
-        return { ok: false, isChop: false, chopType: null, reason: 'Bạn đã bỏ lượt ở vòng này.' };
+        return { ok: false, isChop: false, chopType: null, reason: 'Đã bỏ lượt vòng này' };
       }
       return { ok: true, isChop: false, chopType: null, reason: '' };
     }
@@ -361,7 +361,7 @@
           ok: false,
           isChop: false,
           chopType: null,
-          reason: 'Bạn đã bỏ lượt trong vòng này (chỉ Bốn đôi thông mới được chặt không cần vòng).'
+          reason: 'Đã bỏ lượt vòng này'
         };
       }
     }
@@ -386,7 +386,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Muốn đè Heo phải dùng Heo chất lớn hơn, hoặc chặt bằng Ba đôi thông / Tứ quý / Bốn đôi thông.'
+        reason: 'Chưa đủ lớn để đè / chặt Heo'
       };
     }
 
@@ -408,7 +408,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Đôi Heo chỉ bị đè bởi Đôi Heo lớn hơn hoặc chặt bằng Tứ quý / Bốn đôi thông.'
+        reason: 'Chưa đủ lớn để chặt Đôi Heo'
       };
     }
 
@@ -431,7 +431,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Ba đôi thông chỉ bị chặt bởi Ba đôi thông lớn hơn, Tứ quý hoặc Bốn đôi thông.'
+        reason: 'Chưa đủ lớn để chặt Ba đôi thông'
       };
     }
 
@@ -447,7 +447,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Tứ quý chỉ bị chặt bởi Tứ quý lớn hơn hoặc Bốn đôi thông.'
+        reason: 'Chưa đủ lớn để chặt Tứ quý'
       };
     }
 
@@ -464,7 +464,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Cần đôi thông dài hơn hoặc cùng độ dài nhưng lớn hơn để chặt chồng.'
+        reason: 'Chưa đủ lớn để chặt chồng'
       };
     }
 
@@ -474,7 +474,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Bốn đôi thông chỉ được chặt không cần vòng khi trên bàn là Heo hoặc Hàng.'
+        reason: 'Chỉ chặt không cần vòng khi bàn có Heo / Hàng'
       };
     }
 
@@ -484,7 +484,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: 'Phải đánh tổ hợp cùng loại với bài trên bàn.'
+        reason: 'Khác loại bài trên bàn'
       };
     }
 
@@ -493,7 +493,7 @@
         ok: false,
         isChop: false,
         chopType: null,
-        reason: `Phải đánh đúng số lá trên bàn (${target.length} lá).`
+        reason: `Cần đánh đúng ${target.length} lá`
       };
     }
 
@@ -505,7 +505,7 @@
       ok: false,
       isChop: false,
       chopType: null,
-      reason: 'Tổ hợp bạn chọn còn nhỏ hơn bài trên bàn.'
+      reason: 'Nhỏ hơn bài trên bàn'
     };
   }
 

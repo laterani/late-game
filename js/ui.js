@@ -418,34 +418,38 @@
    * Cập nhật hiển thị 4 khung người chơi xung quanh bàn
    */
   function renderSeats(viewState) {
-    const { seats, currentTurnSeat, mySeat, difficultyLabel, roomMode, roomCode } = viewState;
+    const { seats, currentTurnSeat, mySeat, roomMode, roomCode } = viewState;
 
     const roomBadge = document.getElementById('room-badge');
     const rulePill = document.getElementById('rule-status-pill');
     if (roomBadge) {
       if (roomMode === 'solo') {
-        roomBadge.textContent = 'BÀN ĐƠN #108';
+        roomBadge.hidden = true;
+        roomBadge.textContent = '';
         roomBadge.classList.remove('online-active');
+        if (roomBadge.parentElement) roomBadge.parentElement.hidden = true;
       } else {
-        roomBadge.textContent = `BÀN BẠN BÈ #${roomCode}`;
+        roomBadge.hidden = false;
+        roomBadge.textContent = `#${roomCode}`;
         roomBadge.classList.add('online-active');
+        if (roomBadge.parentElement) roomBadge.parentElement.hidden = false;
       }
     }
     if (rulePill) {
-      rulePill.textContent = `${viewState.ruleSetLabel} • Bot: ${difficultyLabel}`;
+      rulePill.hidden = true;
+      rulePill.textContent = '';
     }
 
     const turnHud = document.getElementById('table-turn-hud');
     if (turnHud) {
       if (viewState.phase === 'WAITING_START' || viewState.phase === 'IDLE') {
-        turnHud.innerHTML =
-          roomMode === 'guest'
-            ? `Phòng <strong>#${escapeHtml(roomCode)}</strong> • Chờ chủ bàn bấm <strong>Bắt đầu</strong>...`
-            : 'Bàn đã sẵn sàng • Bấm <strong>Bắt đầu</strong> để chia bài';
+        turnHud.hidden = true;
+        turnHud.innerHTML = '';
       } else {
+        turnHud.hidden = false;
         const activePlayer = seats[currentTurnSeat];
         const activeName = activePlayer ? activePlayer.name : '---';
-        turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • Lượt: <strong>${escapeHtml(activeName)}</strong>`;
+        turnHud.innerHTML = `Ván <strong>#${viewState.roundNumber}</strong> • <strong>${escapeHtml(activeName)}</strong>`;
       }
     }
 
@@ -468,22 +472,18 @@
 
       const roleEl = slot.querySelector('.player-role-tag');
       if (roleEl) {
-        if (s === mySeat) {
-          roleEl.textContent = p.waitingNextRound
-            ? 'Bạn • Chờ ván sau'
-            : `Bạn • Giọng ${p.voiceProfile.gender === 'female' ? 'Nữ' : 'Nam'}`;
+        if (s === mySeat && p.waitingNextRound) {
+          roleEl.textContent = 'Chờ ván sau';
         } else if (p.waitingHumanName) {
-          roleEl.textContent = `Máy • ${p.waitingHumanName} chờ ván sau`;
-        } else if (p.isBot) {
-          roleEl.textContent = `Máy (${difficultyLabel}) • ${p.voiceProfile.label || 'Miền Nam'}`;
+          roleEl.textContent = `${p.waitingHumanName} chờ ván sau`;
         } else {
-          roleEl.textContent = 'Bạn bè trực tuyến';
+          roleEl.textContent = '';
         }
       }
 
       const scoreEl = slot.querySelector('.player-score');
       if (scoreEl) {
-        scoreEl.textContent = `${p.funScore} điểm vui`;
+        scoreEl.textContent = `${p.funScore}`;
       }
 
       const countBadge = slot.querySelector('.card-count-badge');
@@ -633,7 +633,12 @@
     const chopLogEl = document.getElementById('result-chop-log');
 
     if (titleEl) titleEl.textContent = summary.headline;
-    if (subEl) subEl.textContent = summary.subline;
+    if (subEl) {
+      subEl.textContent = summary.subline || '';
+      if (subEl.parentElement) {
+        subEl.parentElement.hidden = !summary.subline;
+      }
+    }
 
     if (tbody) {
       tbody.innerHTML = '';
@@ -653,7 +658,7 @@
           });
           tdCards.appendChild(wrap);
         } else {
-          tdCards.innerHTML = '<span style="color:#55efc4;font-weight:800">Hết bài (0 lá)</span>';
+          tdCards.innerHTML = '<span style="color:#55efc4;font-weight:800">Hết bài</span>';
         }
 
         const tdNotes = document.createElement('td');
@@ -662,7 +667,7 @@
         const tdDelta = document.createElement('td');
         const sign = row.deltaScore > 0 ? '+' : '';
         tdDelta.className = row.deltaScore >= 0 ? 'score-plus' : 'score-minus';
-        tdDelta.textContent = `${sign}${row.deltaScore} đ`;
+        tdDelta.textContent = `${sign}${row.deltaScore}`;
 
         tr.appendChild(tdName);
         tr.appendChild(tdCards);
@@ -823,7 +828,7 @@
     if (btn) {
       btn.hidden = Boolean(overlayState.hideButton);
       btn.disabled = !overlayState.canStart;
-      btn.textContent = overlayState.buttonLabel || '▶ BẮT ĐẦU VÁN CHƠI';
+      btn.textContent = overlayState.buttonLabel || '▶ BẮT ĐẦU';
     }
     if (hint) {
       hint.textContent = overlayState.hintText || '';

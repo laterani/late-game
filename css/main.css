@@ -534,7 +534,11 @@ html.force-landscape-rotate .app-shell {
 
 .player-role-tag {
   font-size: 10.5px;
-  color: #d8c39e;
+  color: #ffd98e;
+}
+
+.player-role-tag:empty {
+  display: none;
 }
 
 .player-score {
@@ -716,6 +720,10 @@ html.force-landscape-rotate .app-shell {
   white-space: nowrap;
 }
 
+.table-start-hint:empty {
+  display: none;
+}
+
 @media (max-height: 540px), (max-width: 940px) {
   .retro-btn.table-start-btn {
     font-size: 14px;
@@ -752,6 +760,12 @@ html.force-landscape-rotate .app-shell {
   text-shadow: 0 1px 2px #000;
   max-width: 100%;
   text-align: center;
+}
+
+.hand-feedback-bar:empty,
+.mp-status-log:empty,
+.invite-room-desc:empty {
+  display: none;
 }
 
 .hand-feedback-bar.is-invalid {
