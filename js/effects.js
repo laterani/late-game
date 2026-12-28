@@ -24,6 +24,17 @@
     return document.getElementById('poker-table');
   }
 
+  function isForceRotated90() {
+    return document.documentElement.classList.contains('force-landscape-rotate');
+  }
+
+  function screenDeltaToLocal(dxScreen, dyScreen) {
+    if (isForceRotated90()) {
+      return { x: dyScreen, y: -dxScreen };
+    }
+    return { x: dxScreen, y: dyScreen };
+  }
+
   /**
    * Lấy tọa độ tâm của một vị trí ghế hiển thị ('bottom' | 'right' | 'top' | 'left')
    */
@@ -79,7 +90,7 @@
         const destY = dest.top + dest.height / 2 - 36;
         const dx = destX - startX;
         const dy = destY - startY;
-        const rot = (targetPos - 1.5) * 18;
+        const rot = (targetPos - 1.5) * 18 + (isForceRotated90() ? 90 : 0);
 
         global.requestAnimationFrame(() => {
           cardBack.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(0.86)`;
@@ -123,13 +134,14 @@
         startY = sourceRects[idx].top;
       }
 
-      const dx = startX - targetRect.left;
-      const dy = startY - targetRect.top;
+      const dxScreen = startX - targetRect.left;
+      const dyScreen = startY - targetRect.top;
+      const localDelta = screenDeltaToLocal(dxScreen, dyScreen);
 
       node.animate(
         [
           {
-            transform: `translate(${dx}px, ${dy}px) scale(0.88) rotate(${(idx - cardNodes.length / 2) * 5}deg)`,
+            transform: `translate(${localDelta.x}px, ${localDelta.y}px) scale(0.88) rotate(${(idx - cardNodes.length / 2) * 5}deg)`,
             opacity: 0.75
           },
           {

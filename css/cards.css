@@ -208,62 +208,98 @@
   font-size: 9px;
 }
 
-/* Thu gọn lá bài vừa khít màn hình điện thoại xoay ngang */
-@media (max-height: 540px), (max-width: 940px) {
-  .playing-card {
-    width: 56px;
-    height: 80px;
-    border-radius: 6px;
-    padding: 3px 4px;
-  }
+/* Thu gọn lá bài vừa khít màn hình điện thoại nằm ngang mặc định */
+html.is-compact-stage .playing-card {
+  width: 52px;
+  height: 74px;
+  border-radius: 5px;
+  padding: 2px 3px;
+}
 
-  .player-hand-container .playing-card {
-    margin-left: -22px;
-    touch-action: none;
-  }
+html.is-compact-stage .player-hand-container .playing-card {
+  margin-left: -24px;
+  touch-action: none;
+}
 
-  .player-hand-container .playing-card.is-selected {
-    transform: translateY(-14px);
-  }
+html.is-compact-stage .player-hand-container .playing-card:first-child {
+  margin-left: 0;
+}
 
-  .current-trick-cards .playing-card,
-  .previous-trick-cards .playing-card {
-    width: 50px;
-    height: 72px;
-    margin-left: -17px;
-  }
+html.is-compact-stage .player-hand-container .playing-card.is-selected {
+  transform: translateY(-13px);
+}
 
-  .card-corner {
-    width: 15px;
-  }
+html.is-compact-stage .current-trick-cards .playing-card,
+html.is-compact-stage .previous-trick-cards .playing-card {
+  width: 46px;
+  height: 64px;
+  margin-left: -16px;
+}
 
-  .card-rank {
-    font-size: 14px;
-  }
+html.is-compact-stage .current-trick-cards .playing-card:first-child,
+html.is-compact-stage .previous-trick-cards .playing-card:first-child {
+  margin-left: 0;
+}
 
-  .card-suit-small {
-    font-size: 11px;
-  }
+html.is-compact-stage .card-corner {
+  width: 14px;
+}
 
-  .card-big-pip {
-    font-size: 28px;
-    transform: translate(3px, 3px);
-  }
+html.is-compact-stage .card-rank {
+  font-size: 13.5px;
+}
 
-  .card-court-box {
-    width: 28px;
-    height: 42px;
-  }
+html.is-compact-stage .card-suit-small {
+  font-size: 10.5px;
+}
 
-  .court-crown {
-    font-size: 11px;
-  }
+html.is-compact-stage .card-big-pip {
+  font-size: 25px;
+  transform: translate(3px, 2px);
+}
 
-  .court-letter {
-    font-size: 15px;
-  }
+html.is-compact-stage .card-court-box {
+  width: 25px;
+  height: 36px;
+}
 
-  .court-suit {
-    font-size: 10px;
-  }
+html.is-compact-stage .court-crown {
+  font-size: 10px;
+}
+
+html.is-compact-stage .court-letter {
+  font-size: 13.5px;
+}
+
+html.is-compact-stage .court-suit {
+  font-size: 9.5px;
+}
+
+/* Chế độ Siêu Gọn (<= 355px chiều cao hiển thị) */
+html.is-ultra-compact-stage .playing-card {
+  width: 44px;
+  height: 62px;
+}
+
+html.is-ultra-compact-stage .player-hand-container .playing-card.is-selected {
+  transform: translateY(-10px);
+}
+
+html.is-ultra-compact-stage .current-trick-cards .playing-card,
+html.is-ultra-compact-stage .previous-trick-cards .playing-card {
+  width: 38px;
+  height: 54px;
+  margin-left: -13px;
+}
+
+html.is-ultra-compact-stage .card-rank {
+  font-size: 11.5px;
+}
+
+html.is-ultra-compact-stage .card-suit-small {
+  font-size: 9px;
+}
+
+html.is-ultra-compact-stage .card-big-pip {
+  font-size: 20px;
 }

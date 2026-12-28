@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Late game — Tiến Lên Miền Nam &amp; Cờ Caro</title>
   <meta name="description" content="Cổng game dân gian Việt Nam phong cách cổ điển 2010–2016: Tiến Lên Miền Nam có giọng đọc bài miền Nam tự nhiên và Cờ Caro nhiều kích thước bàn cờ, hỗ trợ chơi cùng bạn bè.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23165b2d' stroke='%23d8a63a' stroke-width='4'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23ffe07d'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
@@ -12,10 +12,7 @@
   <link rel="stylesheet" href="css/caro.css">
 </head>
 <body>
-  <div class="portrait-notice">
-    Giao diện được thiết kế màn hình ngang ưu tiên máy tính — vui lòng xoay ngang thiết bị hoặc mở trên màn hình rộng để trải nghiệm chuẩn nhất.
-  </div>
-
+  <div id="app-shell" class="app-shell">
   <!-- THANH TIÊU ĐỀ CỔNG GAME VIỆT 2010–2016 (TÍCH HỢP CHUYỂN ĐỔI TIẾN LÊN & CỜ CARO) -->
   <header class="portal-topbar">
     <div class="brand-group">
@@ -51,6 +48,9 @@
           Luật Chơi
         </button>
       </span>
+      <button type="button" id="btn-fullscreen" class="retro-btn" title="Toàn màn hình (ẩn thanh trình duyệt)">
+        ⛶
+      </button>
       <button type="button" id="btn-open-settings" class="retro-btn">
         Cài Đặt
       </button>
@@ -322,6 +322,7 @@
       <div id="caro-board-grid" class="caro-board-grid size-10" role="grid" aria-label="Bàn cờ Caro"></div>
     </div>
   </section>
+  </div>
 
   <!-- LỚP HIỆU ỨNG BAY BÀI, VỆT CHÉM CHẶT HEO & PHÁO GIẤY -->
   <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>

@@ -32,10 +32,123 @@
     suppressClickUntil: 0
   };
 
+  // Trạng thái khung hiển thị thực tế (tự xoay ngang trên điện thoại cầm dọc & né toàn bộ thanh trình duyệt)
+  let viewportBound = false;
+  const stageMetrics = {
+    stageW: 1280,
+    stageH: 720,
+    isRotated90: false,
+    isCompact: false,
+    isUltraCompact: false
+  };
+
+  function syncViewportMetrics() {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const vv = global.visualViewport;
+
+    const vw = Math.max(240, Math.round(vv ? vv.width : global.innerWidth || 1024));
+    const vh = Math.max(240, Math.round(vv ? vv.height : global.innerHeight || 768));
+    const offsetTop = Math.round(vv ? vv.offsetTop : 0);
+    const offsetLeft = Math.round(vv ? vv.offsetLeft : 0);
+
+    root.style.setProperty('--vvw', `${vw}px`);
+    root.style.setProperty('--vvh', `${vh}px`);
+    root.style.setProperty('--vv-top', `${offsetTop}px`);
+    root.style.setProperty('--vv-left', `${offsetLeft}px`);
+
+    const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+    const isTypingInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+    if (isTypingInput && stageMetrics.stageW > 0 && stageMetrics.stageH > 0) {
+      return;
+    }
+
+    const layoutW = global.innerWidth || vw;
+    const layoutH = global.innerHeight || vh;
+    // Khi mở trên điện thoại cầm dọc bình thường -> Mặc định đặt bàn chơi nằm ngang 90 độ luôn, khỏi cần xoay máy!
+    const shouldRotate90 = layoutH > layoutW && Math.min(layoutW, layoutH) <= 920;
+
+    const stageW = shouldRotate90 ? vh : vw;
+    const stageH = shouldRotate90 ? vw : vh;
+    const centerX = offsetLeft + vw / 2;
+    const centerY = offsetTop + vh / 2;
+
+    const isCompact = stageH <= 540 || stageW <= 960;
+    const isUltraCompact = stageH <= 355;
+
+    stageMetrics.stageW = stageW;
+    stageMetrics.stageH = stageH;
+    stageMetrics.isRotated90 = shouldRotate90;
+    stageMetrics.isCompact = isCompact;
+    stageMetrics.isUltraCompact = isUltraCompact;
+
+    root.style.setProperty('--stage-w', `${stageW}px`);
+    root.style.setProperty('--stage-h', `${stageH}px`);
+    root.style.setProperty('--stage-center-x', `${centerX}px`);
+    root.style.setProperty('--stage-center-y', `${centerY}px`);
+
+    root.classList.toggle('force-landscape-rotate', shouldRotate90);
+    root.classList.toggle('is-compact-stage', isCompact);
+    root.classList.toggle('is-ultra-compact-stage', isUltraCompact);
+  }
+
+  function initResponsiveViewport() {
+    if (viewportBound || typeof document === 'undefined') return;
+    viewportBound = true;
+
+    syncViewportMetrics();
+
+    const onResize = () => {
+      syncViewportMetrics();
+      global.setTimeout(syncViewportMetrics, 120);
+    };
+
+    global.addEventListener('resize', onResize);
+    global.addEventListener('orientationchange', onResize);
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', syncViewportMetrics);
+      global.visualViewport.addEventListener('scroll', syncViewportMetrics);
+    }
+    document.addEventListener('focusout', () => {
+      global.setTimeout(syncViewportMetrics, 140);
+    });
+
+    // Nút Toàn màn hình (ẩn hết thanh địa chỉ trình duyệt trên Android / Máy tính)
+    const fsBtn = document.getElementById('btn-fullscreen');
+    if (fsBtn) {
+      const docEl = document.documentElement;
+      const canFs = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+      if (!canFs) {
+        fsBtn.hidden = true;
+      } else {
+        fsBtn.addEventListener('click', () => {
+          const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          if (!isFs) {
+            const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+            if (req) {
+              Promise.resolve(req.call(docEl))
+                .then(() => {
+                  if (global.screen && global.screen.orientation && global.screen.orientation.lock) {
+                    global.screen.orientation.lock('landscape').catch(() => {});
+                  }
+                  onResize();
+                })
+                .catch(() => {});
+            }
+          } else {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+          }
+        });
+      }
+    }
+  }
+
   /**
    * Khởi tạo hỗ trợ đóng hộp thoại khi click ra ngoài backdrop cho trình duyệt chưa hỗ trợ `closedby="any"`
    */
   function initDialogs() {
+    initResponsiveViewport();
     const allDialogs = document.querySelectorAll('dialog.retro-dialog');
     allDialogs.forEach((dlg) => {
       dlg.addEventListener('close', () => {
@@ -416,13 +529,18 @@
     ensureHandDragSelectionBound(container);
     container.innerHTML = '';
 
-    const isCompactViewport = global.innerWidth <= 940 || global.innerHeight <= 540;
-    const baseOverlap = isCompactViewport
+    const baseOverlap = stageMetrics.isUltraCompact
       ? hand.length > 10
-        ? -24
+        ? -23
         : hand.length > 7
         ? -18
         : -12
+      : stageMetrics.isCompact
+      ? hand.length > 10
+        ? -25
+        : hand.length > 7
+        ? -19
+        : -13
       : hand.length > 10
       ? -30
       : hand.length > 7
@@ -714,8 +832,14 @@
     }
   }
 
+  if (typeof document !== 'undefined') {
+    syncViewportMetrics();
+  }
+
   TLMN.UI = {
     initDialogs,
+    initResponsiveViewport,
+    getStageMetrics: () => stageMetrics,
     openModal,
     closeModal,
     showToast,
