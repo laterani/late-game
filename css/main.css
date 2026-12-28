@@ -682,6 +682,102 @@ html.force-landscape-rotate .app-shell {
   border: 1.5px solid #fff8cc;
 }
 
+/* Ẩn lá bài úp đếm số khi kết thúc ván để nhường chỗ lật ngửa bài còn lại ngay trên bàn */
+.seat-slot.is-finished-round .card-count-badge {
+  display: none;
+}
+
+/* Huy hiệu cộng/trừ điểm cuối ván nổi ngay trên góc khung người chơi trong 5s */
+.seat-round-delta {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.78);
+  z-index: 12;
+  animation: popDeltaBadge 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+.seat-round-delta:empty {
+  display: none;
+}
+
+.seat-round-delta.is-plus {
+  background: linear-gradient(180deg, #69f0ae, #00a86b);
+  color: #042919;
+  border: 1.5px solid #eafff5;
+}
+
+.seat-round-delta.is-minus {
+  background: linear-gradient(180deg, #ff6b6b, #b71c1c);
+  color: #fff6f6;
+  border: 1.5px solid #ffd2d2;
+}
+
+@keyframes popDeltaBadge {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Lật ngửa các lá bài còn lại ngay trên mặt bàn nỉ cạnh từng ghế */
+.seat-revealed-hand {
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.seat-revealed-hand:empty,
+.seat-slot[data-pos="bottom"] .seat-revealed-hand {
+  display: none;
+}
+
+.seat-slot[data-pos="top"] .seat-revealed-hand {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.seat-slot[data-pos="left"] .seat-revealed-hand {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.seat-slot[data-pos="right"] .seat-revealed-hand {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.seat-revealed-hand .playing-card {
+  animation: flipRevealCard 0.24s cubic-bezier(0.2, 0.85, 0.35, 1.08) both;
+}
+
+@keyframes flipRevealCard {
+  from {
+    opacity: 0;
+    transform: perspective(360px) rotateY(85deg) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(360px) rotateY(0deg) scale(1);
+  }
+}
+
 /* ================= KHU VỰC ĐÁNH BÀI GIỮA BÀN ================= */
 .center-play-zone {
   position: relative;
@@ -731,6 +827,16 @@ html.force-landscape-rotate .app-shell {
 
 .trick-owner-caption:empty {
   visibility: hidden;
+}
+
+.trick-owner-caption.is-countdown {
+  background: rgba(10, 36, 19, 0.92);
+  border: 1.5px solid var(--gold-bright);
+  color: #fff6cc;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 4px 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
 }
 
 /* Nút BẮT ĐẦU VÁN CHƠI nổi bật chính giữa bàn nỉ trước khi vào ván 1 */
@@ -1599,6 +1705,29 @@ html.is-compact-stage .trick-owner-caption {
   margin-top: 2px;
   font-size: 10px;
   padding: 1px 7px;
+}
+
+html.is-compact-stage .trick-owner-caption.is-countdown {
+  font-size: 10.5px;
+  padding: 2px 9px;
+}
+
+html.is-compact-stage .seat-round-delta {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  top: -9px;
+}
+
+html.is-compact-stage .seat-slot[data-pos="top"] .seat-revealed-hand {
+  top: calc(100% + 3px);
+}
+
+html.is-compact-stage .seat-slot[data-pos="left"] .seat-revealed-hand {
+  left: calc(100% + 5px);
+}
+
+html.is-compact-stage .seat-slot[data-pos="right"] .seat-revealed-hand {
+  right: calc(100% + 5px);
 }
 
 html.is-compact-stage .retro-btn.table-start-btn {

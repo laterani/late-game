@@ -100,6 +100,7 @@
       <div class="seat-slot" data-pos="top">
         <div class="player-plaque">
           <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="seat-round-delta"></div>
           <div class="speech-bubble"></div>
           <div class="avatar-frame">
             <img src="assets/avatars/ut-lan.svg" alt="Avatar người chơi phía trên">
@@ -115,12 +116,14 @@
           <span class="card-count-num">13</span>
           <span class="card-count-unit">LÁ</span>
         </div>
+        <div class="seat-revealed-hand" aria-label="Bài còn lại cuối ván"></div>
       </div>
 
       <!-- GHẾ TRÁI (Bot 3 / Bạn bè) -->
       <div class="seat-slot" data-pos="left">
         <div class="player-plaque">
           <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="seat-round-delta"></div>
           <div class="speech-bubble"></div>
           <div class="avatar-frame">
             <img src="assets/avatars/chu-tu.svg" alt="Avatar người chơi bên trái">
@@ -136,12 +139,14 @@
           <span class="card-count-num">13</span>
           <span class="card-count-unit">LÁ</span>
         </div>
+        <div class="seat-revealed-hand" aria-label="Bài còn lại cuối ván"></div>
       </div>
 
       <!-- GHẾ PHẢI (Bot 1 / Bạn bè) -->
       <div class="seat-slot" data-pos="right">
         <div class="player-plaque">
           <div class="turn-badge-indicator">ĐANG ĐÁNH</div>
+          <div class="seat-round-delta"></div>
           <div class="speech-bubble"></div>
           <div class="avatar-frame">
             <img src="assets/avatars/anh-hai.svg" alt="Avatar người chơi bên phải">
@@ -157,6 +162,7 @@
           <span class="card-count-num">13</span>
           <span class="card-count-unit">LÁ</span>
         </div>
+        <div class="seat-revealed-hand" aria-label="Bài còn lại cuối ván"></div>
       </div>
 
       <!-- KHU VỰC BÀI ĐÁNH RA GIỮA BÀN & NÚT BẮT ĐẦU VÁN CHƠI -->
@@ -179,6 +185,7 @@
       <div class="seat-slot" data-pos="bottom">
         <div class="player-plaque">
           <div class="turn-badge-indicator">LƯỢT CỦA BẠN</div>
+          <div class="seat-round-delta"></div>
           <div class="speech-bubble"></div>
           <div class="avatar-frame">
             <img src="assets/avatars/player.svg" alt="Avatar của bạn">
@@ -194,6 +201,7 @@
           <span class="card-count-num">13</span>
           <span class="card-count-unit">LÁ</span>
         </div>
+        <div class="seat-revealed-hand" aria-hidden="true"></div>
       </div>
 
       <!-- BÀI TRÊN TAY NGƯỜI CHƠI XẾP NGANG -->
@@ -449,7 +457,7 @@
               </select>
             </div>
 
-            <div class="setting-row">
+            <div class="setting-row" hidden>
               <label class="setting-label" for="set-auto-next">Tự chia ván mới</label>
               <input id="set-auto-next" type="checkbox" switch checked>
             </div>

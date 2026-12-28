@@ -200,7 +200,7 @@
       spawnVictoryConfetti(styleType === 'instant-win' ? 48 : 30);
     }
 
-    const duration = styleType === 'win' || styleType === 'instant-win' ? 2400 : 1350;
+    const duration = styleType === 'win' || styleType === 'instant-win' ? 1550 : 1350;
     bannerTimeout = global.setTimeout(() => {
       banner.classList.remove('active');
     }, duration);

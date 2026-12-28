@@ -53,6 +53,7 @@
     turnRemainingMsOnPause: 0,
     turnTimeoutId: null,
     turnTickIntervalId: null,
+    roundEndReveal: null,
     autoNextIntervalId: null,
     autoNextRemainingSec: 0
   };
@@ -111,6 +112,7 @@
     state.lastActorSeat = -1;
     state.playedCardsHistory = [];
     state.chopHistory = [];
+    state.roundEndReveal = null;
     state.selectedPowers.clear();
     state.lastAutoSuggestTurnKey = '';
 
@@ -555,6 +557,18 @@
           handleStartGameClick();
           return;
         }
+        const mp = TLMN.Multiplayer.getState();
+        const curPhase = mp.mode === 'guest' && guestViewSnapshot ? guestViewSnapshot.phase : state.phase;
+        if (curPhase === 'FINISHED') {
+          e.preventDefault();
+          clearAutoNextCountdown();
+          if (mp.mode === 'guest') {
+            TLMN.Multiplayer.sendToHost({ type: 'PLAYER_ACTION', action: 'REQUEST_NEW_ROUND' });
+          } else {
+            startNewRound(false);
+          }
+          return;
+        }
         if (btnPlay && !btnPlay.disabled) {
           e.preventDefault();
           handleHumanPlayClick();
@@ -984,40 +998,54 @@
       state.autoNextIntervalId = null;
     }
     state.autoNextRemainingSec = 0;
-    const btn = document.getElementById('btn-next-round-modal');
-    if (btn) {
-      btn.textContent = 'Ván Mới';
-    }
   }
 
-  function startAutoNextCountdownIfEnabled() {
+  /**
+   * Hiện lật bài & điểm tổng kết ngay trên mặt bàn trong đúng 5 giây rồi tự động chia ván mới
+   */
+  function startOnTableNextRoundCountdown(durationSec) {
     clearAutoNextCountdown();
-    if (!settings.autoNextRound) return;
     const mp = TLMN.Multiplayer.getState();
-    if (mp.mode === 'guest') return; // Chủ bàn sẽ tự điều phối chia ván mới cho cả bàn
+    const totalSec = typeof durationSec === 'number' && durationSec > 0 ? durationSec : 5;
+
+    if (mp.mode === 'guest') {
+      if (!guestViewSnapshot || guestViewSnapshot.phase !== 'FINISHED') return;
+      state.autoNextRemainingSec = totalSec;
+      const headline =
+        (guestViewSnapshot.roundEndReveal && guestViewSnapshot.roundEndReveal.headline) || '';
+      TLMN.UI.updateNextRoundCountdown(headline, state.autoNextRemainingSec);
+
+      state.autoNextIntervalId = global.setInterval(() => {
+        if (!guestViewSnapshot || guestViewSnapshot.phase !== 'FINISHED') {
+          clearAutoNextCountdown();
+          return;
+        }
+        state.autoNextRemainingSec = Math.max(1, state.autoNextRemainingSec - 1);
+        TLMN.UI.updateNextRoundCountdown(headline, state.autoNextRemainingSec);
+      }, 1000);
+      return;
+    }
 
     const tlmnView = document.getElementById('view-tlmn');
-    if (tlmnView && tlmnView.hidden) return;
+    state.autoNextRemainingSec = totalSec;
+    if (mp.mode === 'solo' && tlmnView && tlmnView.hidden) {
+      return; // Tạm giữ khi đang ở tab Cờ Caro (sẽ chạy tiếp khi quay về tab Tiến Lên)
+    }
 
-    const dlg = document.getElementById('result-dialog');
-    const btn = document.getElementById('btn-next-round-modal');
-    if (!dlg || !dlg.open || !btn) return;
-
-    state.autoNextRemainingSec = 4;
-    btn.textContent = `Ván Mới (${state.autoNextRemainingSec}s)`;
+    const headline = (state.roundEndReveal && state.roundEndReveal.headline) || '';
+    TLMN.UI.updateNextRoundCountdown(headline, state.autoNextRemainingSec);
 
     state.autoNextIntervalId = global.setInterval(() => {
-      if (!dlg.open || state.phase !== 'FINISHED') {
+      if (state.phase !== 'FINISHED') {
         clearAutoNextCountdown();
         return;
       }
       state.autoNextRemainingSec -= 1;
       if (state.autoNextRemainingSec <= 0) {
         clearAutoNextCountdown();
-        TLMN.UI.closeModal('result-dialog');
         startNewRound(false);
       } else {
-        btn.textContent = `Ván Mới (${state.autoNextRemainingSec}s)`;
+        TLMN.UI.updateNextRoundCountdown(headline, state.autoNextRemainingSec);
       }
     }, 1000);
   }
@@ -1055,6 +1083,7 @@
     state.lastActorSeat = -1;
     state.playedCardsHistory = [];
     state.chopHistory = [];
+    state.roundEndReveal = null;
     state.selectedPowers.clear();
     state.lastAutoSuggestTurnKey = '';
 
@@ -1108,11 +1137,13 @@
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
     state.lastWinnerSeat = winnerSeat;
+    state.selectedPowers.clear();
 
     const winner = state.seats[winnerSeat];
     TLMN.Audio.play(winnerSeat === 0 ? 'win' : 'lose');
+    TLMN.Audio.play('flip');
     TLMN.Voice.speakSequence({ key: 'instant_win', text: 'Tới trắng!' }, winner.voiceProfile);
-    TLMN.Effects.showCenterBanner('TỚI TRẮNG!', `${winner.name}: ${winInfo.title} (${winInfo.detail})`, 'instant-win');
+    TLMN.Effects.showCenterBanner('TỚI TRẮNG!', `${winner.name}: ${winInfo.title}`, 'instant-win');
 
     const deltas = [0, 0, 0, 0];
     let totalGain = 0;
@@ -1125,25 +1156,22 @@
     deltas[winnerSeat] = totalGain;
     applyScoreDeltas(deltas, winnerSeat === 0, true);
 
-    const summary = {
-      headline: `TỚI TRẮNG — ${winner.name.toUpperCase()}!`,
-      subline: `${winInfo.title}: ${winInfo.detail}`,
-      chopEvents: [],
-      rows: state.seats.map((p, s) => ({
-        name: p.name,
-        statusLabel: s === winnerSeat ? `TỚI TRẮNG (${winInfo.title})` : 'Thua tới trắng',
-        remainingCards: state.hands[s],
-        notesText: s === winnerSeat ? winInfo.detail : 'Phạt tới trắng (-26 đ)',
-        deltaScore: deltas[s]
+    state.roundEndReveal = {
+      winnerSeat,
+      isInstantWin: true,
+      headline: `Tới Trắng: ${winner.name} (${winInfo.title})`,
+      seats: state.seats.map((_, s) => ({
+        remainingCards: TLMN.Rules.sortCardsByRank(state.hands[s]),
+        deltaScore: deltas[s],
+        stampText: s === winnerSeat ? 'TỚI TRẮNG!' : '',
+        stampIsPenalty: false,
+        shortTag: s === winnerSeat ? winInfo.title : ''
       }))
     };
 
-    syncHostToGuests({ type: 'INSTANT_WIN', winnerSeat, winInfo, summary });
-
-    global.setTimeout(() => {
-      TLMN.UI.showRoundResultDialog(summary);
-      startAutoNextCountdownIfEnabled();
-    }, 1150);
+    startOnTableNextRoundCountdown(5);
+    refreshAllUI();
+    syncHostToGuests({ type: 'INSTANT_WIN', winnerSeat, winInfo });
   }
 
   // ================= XỬ LÝ ĐÁNH BÀI & BỎ LƯỢT =================
@@ -1447,6 +1475,7 @@
     state.phase = 'FINISHED';
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
+    state.selectedPowers.clear();
 
     const firstWinnerSeat = state.finishOrder[0];
     state.lastWinnerSeat = firstWinnerSeat;
@@ -1460,7 +1489,12 @@
     }
 
     const deltas = [0, 0, 0, 0];
-    const rowDetails = [];
+    const seatRevealMeta = [
+      { stampText: '', stampIsPenalty: false, shortTag: '' },
+      { stampText: '', stampIsPenalty: false, shortTag: '' },
+      { stampText: '', stampIsPenalty: false, shortTag: '' },
+      { stampText: '', stampIsPenalty: false, shortTag: '' }
+    ];
     let anyBurnedPig = false;
     let anyCong = false;
 
@@ -1468,9 +1502,10 @@
       let winnerGain = 0;
       for (let s = 0; s < 4; s++) {
         if (s === firstWinnerSeat) {
-          rowDetails[s] = {
-            statusLabel: 'Tới nhất',
-            notesText: ''
+          seatRevealMeta[s] = {
+            stampText: 'TỚI NHẤT!',
+            stampIsPenalty: false,
+            shortTag: ''
           };
         } else {
           const pen = TLMN.Rules.evaluateRemainingHandPenalty(
@@ -1483,21 +1518,23 @@
           deltas[s] -= pen.totalPenaltyPoints;
           winnerGain += pen.totalPenaltyPoints;
 
-          rowDetails[s] = {
-            statusLabel: pen.isCong ? 'Cóng 13 lá' : `Còn ${state.hands[s].length} lá`,
-            notesText: pen.items.map((i) => `${i.label} (-${i.points})`).join(', ')
+          seatRevealMeta[s] = {
+            stampText: pen.isCong ? 'CÓNG!' : '',
+            stampIsPenalty: Boolean(pen.isCong),
+            shortTag: pen.isCong ? 'Cóng' : pen.isBurned ? 'Thối heo' : ''
           };
         }
       }
       deltas[firstWinnerSeat] += winnerGain;
     } else {
       const rankScores = [15, 5, -5, -15];
-      const rankNames = ['Tới nhất', 'Về nhì', 'Về ba', 'Về bét'];
+      const rankStamps = ['TỚI NHẤT!', 'VỀ NHÌ', 'VỀ BA', 'VỀ BÉT'];
       state.finishOrder.forEach((seatIdx, orderIdx) => {
         deltas[seatIdx] += rankScores[orderIdx];
-        rowDetails[seatIdx] = {
-          statusLabel: rankNames[orderIdx],
-          notesText: ''
+        seatRevealMeta[seatIdx] = {
+          stampText: rankStamps[orderIdx],
+          stampIsPenalty: false,
+          shortTag: ''
         };
       });
 
@@ -1512,10 +1549,7 @@
         if (extra > 0) {
           deltas[lastSeat] -= extra;
           deltas[firstWinnerSeat] += extra;
-          rowDetails[lastSeat].notesText = pen.items
-            .slice(1)
-            .map((i) => `${i.label} (-${i.points})`)
-            .join(', ');
+          seatRevealMeta[lastSeat].shortTag = 'Thối heo';
         }
       }
     }
@@ -1526,32 +1560,29 @@
 
     const winnerName = state.seats[firstWinnerSeat].name;
     TLMN.Audio.play(didLocalWin ? 'win' : 'lose');
+    TLMN.Audio.play('flip');
     TLMN.Effects.showCenterBanner(
       didLocalWin ? 'TỚI NHẤT!' : `${winnerName.toUpperCase()} TỚI!`,
       anyCong ? 'Cóng 13 lá!' : anyBurnedPig ? 'Thối heo!' : '',
       'win'
     );
 
-    const summary = {
+    state.roundEndReveal = {
+      winnerSeat: firstWinnerSeat,
+      isInstantWin: false,
       headline: didLocalWin ? 'Bạn Thắng!' : `${winnerName} Thắng!`,
-      subline: '',
-      chopEvents: state.chopHistory.slice(),
-      rows: state.seats.map((p, s) => ({
-        name: p.name,
-        statusLabel: rowDetails[s] ? rowDetails[s].statusLabel : '',
-        remainingCards: state.hands[s],
-        notesText: rowDetails[s] ? rowDetails[s].notesText : '',
-        deltaScore: deltas[s]
+      seats: state.seats.map((_, s) => ({
+        remainingCards: TLMN.Rules.sortCardsByRank(state.hands[s]),
+        deltaScore: deltas[s],
+        stampText: seatRevealMeta[s].stampText,
+        stampIsPenalty: seatRevealMeta[s].stampIsPenalty,
+        shortTag: seatRevealMeta[s].shortTag
       }))
     };
 
-    syncHostToGuests({ type: 'END_ROUND', winnerSeat: firstWinnerSeat, summary });
+    startOnTableNextRoundCountdown(5);
     refreshAllUI();
-
-    global.setTimeout(() => {
-      TLMN.UI.showRoundResultDialog(summary);
-      startAutoNextCountdownIfEnabled();
-    }, 1150);
+    syncHostToGuests({ type: 'END_ROUND', winnerSeat: firstWinnerSeat });
   }
 
   function applyScoreDeltas(deltas, playerZeroWon, isInstant) {
@@ -1696,6 +1727,22 @@
           state.phase === 'PLAYING' && state.turnDeadlineAt > Date.now()
             ? state.turnDeadlineAt - Date.now()
             : 0,
+        roundEndReveal:
+          state.phase === 'FINISHED' && state.roundEndReveal
+            ? {
+                winnerSeat: state.roundEndReveal.winnerSeat,
+                isInstantWin: Boolean(state.roundEndReveal.isInstantWin),
+                headline: state.roundEndReveal.headline,
+                autoNextSec: state.autoNextRemainingSec || 5,
+                seats: state.roundEndReveal.seats.map((r) => ({
+                  remainingCardPowers: (r.remainingCards || []).map((c) => c.power),
+                  deltaScore: r.deltaScore,
+                  stampText: r.stampText,
+                  stampIsPenalty: Boolean(r.stampIsPenalty),
+                  shortTag: r.shortTag
+                }))
+              }
+            : null,
         seats: state.seats.map((s, idx) => ({
           seat: idx,
           name: s.name,
@@ -1724,6 +1771,33 @@
       ? TLMN.Rules.analyzeCombo(snap.previousComboPowers.map((p) => TLMN.Rules.cardFromPower(p)))
       : null;
 
+    let hydratedReveal = null;
+    if (snap.phase === 'FINISHED' && snap.roundEndReveal) {
+      const rev = snap.roundEndReveal;
+      const winnerObj = snap.seats && snap.seats[rev.winnerSeat];
+      const winnerName = winnerObj ? winnerObj.name : '';
+      const guestHeadline = rev.isInstantWin
+        ? rev.headline
+        : rev.winnerSeat === snap.yourSeat
+        ? 'Bạn Thắng!'
+        : `${winnerName} Thắng!`;
+      hydratedReveal = {
+        winnerSeat: rev.winnerSeat,
+        isInstantWin: Boolean(rev.isInstantWin),
+        headline: guestHeadline,
+        autoNextSec: Number(rev.autoNextSec) || 5,
+        seats: (rev.seats || []).map((r) => ({
+          remainingCards: TLMN.Rules.sortCardsByRank(
+            (r.remainingCardPowers || []).map((p) => TLMN.Rules.cardFromPower(p))
+          ),
+          deltaScore: r.deltaScore,
+          stampText: r.stampText,
+          stampIsPenalty: Boolean(r.stampIsPenalty),
+          shortTag: r.shortTag
+        }))
+      };
+    }
+
     guestViewSnapshot = {
       yourSeat: snap.yourSeat,
       isWaitingNextRound: Boolean(snap.isWaitingNextRound),
@@ -1745,22 +1819,35 @@
         snap.phase === 'PLAYING' && Number(snap.turnRemainingMs) > 0
           ? Date.now() + Number(snap.turnRemainingMs)
           : 0,
+      roundEndReveal: hydratedReveal,
       seats: snap.seats
     };
 
     syncGuestTurnTicker();
+    if (snap.phase !== 'FINISHED') {
+      clearAutoNextCountdown();
+    }
 
     const handPowerSet = new Set(snap.yourHandPowers || []);
     for (const p of Array.from(state.selectedPowers)) {
       if (!handPowerSet.has(p)) state.selectedPowers.delete(p);
     }
+    if (snap.phase === 'FINISHED') {
+      state.selectedPowers.clear();
+    }
 
     refreshAllUI();
 
     const ev = snap.event;
-    if (!ev) return;
+    if (!ev) {
+      if (snap.phase === 'FINISHED' && hydratedReveal && !state.autoNextIntervalId) {
+        startOnTableNextRoundCountdown(hydratedReveal.autoNextSec);
+      }
+      return;
+    }
 
     if (ev.type === 'DEAL') {
+      clearAutoNextCountdown();
       TLMN.UI.closeModal('result-dialog');
       TLMN.Audio.play('shuffle');
       TLMN.Effects.animateDeal();
@@ -1777,48 +1864,23 @@
       TLMN.Audio.play('pass');
       TLMN.Effects.showSpeechBubble(vPos, ev.passText, 'pass');
       TLMN.Voice.speakSequence({ key: ev.passKey, text: ev.passText }, actor.voiceProfile);
-    } else if (ev.type === 'END_ROUND' && ev.summary) {
+    } else if (ev.type === 'END_ROUND') {
       const didWin = ev.winnerSeat === snap.yourSeat;
       TLMN.Audio.play(didWin ? 'win' : 'lose');
-      const hydratedRows = ev.summary.rows.map((r) => ({
-        name: r.name,
-        statusLabel: r.statusLabel,
-        remainingCards: (r.remainingCards || []).map((c) =>
-          TLMN.Rules.cardFromPower(typeof c === 'number' ? c : c.power)
-        ),
-        notesText: r.notesText,
-        deltaScore: r.deltaScore
-      }));
-      const guestSummary = Object.assign({}, ev.summary, {
-        headline: didWin
-          ? 'Bạn Thắng!'
-          : `${snap.seats[ev.winnerSeat].name} Thắng!`,
-        rows: hydratedRows
-      });
+      TLMN.Audio.play('flip');
       TLMN.Effects.showCenterBanner(
         didWin ? 'TỚI NHẤT!' : `${snap.seats[ev.winnerSeat].name.toUpperCase()} TỚI!`,
         '',
         'win'
       );
-      global.setTimeout(() => TLMN.UI.showRoundResultDialog(guestSummary), 1000);
-    } else if (ev.type === 'INSTANT_WIN' && ev.summary) {
+      startOnTableNextRoundCountdown((hydratedReveal && hydratedReveal.autoNextSec) || 5);
+    } else if (ev.type === 'INSTANT_WIN') {
       const actor = snap.seats[ev.winnerSeat];
       TLMN.Audio.play(ev.winnerSeat === snap.yourSeat ? 'win' : 'lose');
+      TLMN.Audio.play('flip');
       TLMN.Voice.speakSequence({ key: 'instant_win', text: 'Tới trắng!' }, actor.voiceProfile);
       TLMN.Effects.showCenterBanner('TỚI TRẮNG!', `${actor.name}: ${ev.winInfo.title}`, 'instant-win');
-      const hydratedRows = ev.summary.rows.map((r) => ({
-        name: r.name,
-        statusLabel: r.statusLabel,
-        remainingCards: (r.remainingCards || []).map((c) =>
-          TLMN.Rules.cardFromPower(typeof c === 'number' ? c : c.power)
-        ),
-        notesText: r.notesText,
-        deltaScore: r.deltaScore
-      }));
-      global.setTimeout(
-        () => TLMN.UI.showRoundResultDialog(Object.assign({}, ev.summary, { rows: hydratedRows })),
-        1000
-      );
+      startOnTableNextRoundCountdown((hydratedReveal && hydratedReveal.autoNextSec) || 5);
     }
   }
 
@@ -1927,25 +1989,42 @@
     const diffCode = isGuest ? guestViewSnapshot.difficulty : settings.difficulty;
     const ruleCode = isGuest ? guestViewSnapshot.ruleSet : settings.ruleSet;
 
+    const activeReveal = isGuest ? guestViewSnapshot.roundEndReveal : state.roundEndReveal;
     const diffNames = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
     const seatsForView = isGuest
-      ? guestViewSnapshot.seats.map((s, idx) =>
-          Object.assign({}, s, {
-            waitingNextRound: idx === mySeat && isWaitingGuest
-          })
-        )
-      : state.seats.map((s, idx) => ({
-          seat: idx,
-          name: s.name,
-          avatar: s.avatar,
-          isBot: s.isBot,
-          waitingHumanName: state.waitingFriendsBySeat[idx] ? state.waitingFriendsBySeat[idx].name : '',
-          funScore: s.funScore,
-          voiceProfile: s.voiceProfile,
-          cardCount: state.hands[idx].length,
-          hasPassed: state.passedInTrick[idx],
-          finishRank: state.finishOrder.indexOf(idx) + 1
-        }));
+      ? guestViewSnapshot.seats.map((s, idx) => {
+          const revSeat =
+            phase === 'FINISHED' && activeReveal && activeReveal.seats ? activeReveal.seats[idx] : null;
+          return Object.assign({}, s, {
+            waitingNextRound: idx === mySeat && isWaitingGuest,
+            revealedCards: revSeat ? revSeat.remainingCards : null,
+            roundDelta: revSeat ? revSeat.deltaScore : null,
+            roundStamp: revSeat ? revSeat.stampText : '',
+            roundStampIsPenalty: Boolean(revSeat && revSeat.stampIsPenalty),
+            roundTag: revSeat ? revSeat.shortTag : ''
+          });
+        })
+      : state.seats.map((s, idx) => {
+          const revSeat =
+            phase === 'FINISHED' && activeReveal && activeReveal.seats ? activeReveal.seats[idx] : null;
+          return {
+            seat: idx,
+            name: s.name,
+            avatar: s.avatar,
+            isBot: s.isBot,
+            waitingHumanName: state.waitingFriendsBySeat[idx] ? state.waitingFriendsBySeat[idx].name : '',
+            funScore: s.funScore,
+            voiceProfile: s.voiceProfile,
+            cardCount: state.hands[idx].length,
+            hasPassed: state.passedInTrick[idx],
+            finishRank: state.finishOrder.indexOf(idx) + 1,
+            revealedCards: revSeat ? revSeat.remainingCards : null,
+            roundDelta: revSeat ? revSeat.deltaScore : null,
+            roundStamp: revSeat ? revSeat.stampText : '',
+            roundStampIsPenalty: Boolean(revSeat && revSeat.stampIsPenalty),
+            roundTag: revSeat ? revSeat.shortTag : ''
+          };
+        });
 
     TLMN.UI.renderSeats({
       seats: seatsForView,
@@ -2035,7 +2114,18 @@
 
     const lastActorName =
       lastActorSeat >= 0 && seatsForView[lastActorSeat] ? seatsForView[lastActorSeat].name : '';
-    TLMN.UI.renderCenterTable(curCombo, prevCombo, lastActorName);
+    TLMN.UI.renderCenterTable(
+      curCombo,
+      prevCombo,
+      lastActorName,
+      phase === 'FINISHED' && activeReveal
+        ? {
+            active: true,
+            headline: activeReveal.headline,
+            remainingSec: state.autoNextRemainingSec || 5
+          }
+        : null
+    );
 
     const selectedCards = myHand.filter((c) => state.selectedPowers.has(c.power));
 
@@ -2082,8 +2172,7 @@
       feedbackTone = overrideTone || 'neutral';
     }
 
-    // Cập nhật nút BẮT ĐẦU ở chính giữa bàn
-    const isResultModalClosedAtEnd = phase === 'FINISHED' && state.resultModalDismissed;
+    // Cập nhật nút BẮT ĐẦU ở chính giữa bàn (chỉ hiện trước ván đầu tiên, các ván sau lật bài 5s rồi tự chia tiếp)
     if (phase === 'WAITING_START' || phase === 'IDLE') {
       const humanCount = seatsForView.filter((s) => !s.isBot).length;
       if (mp.mode === 'guest') {
@@ -2110,14 +2199,6 @@
           hintText: ''
         });
       }
-    } else if (isResultModalClosedAtEnd) {
-      TLMN.UI.updateStartOverlay({
-        visible: true,
-        hideButton: false,
-        canStart: true,
-        buttonLabel: '▶ VÁN TIẾP THEO',
-        hintText: ''
-      });
     } else {
       TLMN.UI.updateStartOverlay({ visible: false });
     }
@@ -2300,12 +2381,12 @@
       }
     },
     resumeFromPortalSwitch: () => {
-      if (
-        TLMN.Multiplayer.getState().mode === 'solo' &&
-        state.phase === 'PLAYING' &&
-        !state.turnTimeoutId
-      ) {
-        startTurnTimer(state.turnRemainingMsOnPause || undefined);
+      if (TLMN.Multiplayer.getState().mode === 'solo') {
+        if (state.phase === 'PLAYING' && !state.turnTimeoutId) {
+          startTurnTimer(state.turnRemainingMsOnPause || undefined);
+        } else if (state.phase === 'FINISHED' && !state.autoNextIntervalId) {
+          startOnTableNextRoundCountdown(3);
+        }
       }
       refreshAllUI();
       scheduleBotIfNeeded();

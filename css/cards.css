@@ -258,6 +258,44 @@ html.is-compact-stage .card-big-pip {
   transform: translate(3px, 2px);
 }
 
+/* Lá bài mini lật mở trên bàn ở chế độ điện thoại nằm ngang */
+html.is-compact-stage .playing-card.card-mini {
+  width: 27px;
+  height: 38px;
+  border-radius: 4px;
+  padding: 1px 2px;
+}
+
+html.is-compact-stage .playing-card.card-mini .card-corner {
+  width: 10px;
+}
+
+html.is-compact-stage .playing-card.card-mini .card-rank {
+  font-size: 9px;
+}
+
+html.is-compact-stage .playing-card.card-mini .card-suit-small {
+  font-size: 7.5px;
+}
+
+html.is-compact-stage .playing-card.card-mini .card-big-pip {
+  font-size: 13px;
+  transform: translate(2px, 2px);
+}
+
+html.is-compact-stage .playing-card.card-mini .card-court-box {
+  width: 15px;
+  height: 21px;
+}
+
+html.is-compact-stage .playing-card.card-mini .court-letter {
+  font-size: 9.5px;
+}
+
+html.is-compact-stage .playing-card.card-mini .court-suit {
+  font-size: 7px;
+}
+
 html.is-compact-stage .card-court-box {
   width: 25px;
   height: 36px;

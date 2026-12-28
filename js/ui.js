@@ -468,8 +468,10 @@
       const slot = document.querySelector(`.seat-slot[data-pos="${posName}"]`);
       if (!slot || !p) continue;
 
+      const isFinished = viewState.phase === 'FINISHED';
       const isActiveTurn = viewState.phase === 'PLAYING' && currentTurnSeat === s;
       slot.classList.toggle('is-active-turn', isActiveTurn);
+      slot.classList.toggle('is-finished-round', isFinished);
 
       const turnBadgeEl = slot.querySelector('.turn-badge-indicator');
       if (turnBadgeEl) {
@@ -519,13 +521,70 @@
       if (stampEl) {
         stampEl.className = 'seat-status-stamp';
         stampEl.textContent = '';
-        if (p.finishRank > 0) {
+        if (isFinished && p.roundStamp) {
+          stampEl.classList.add(p.roundStampIsPenalty ? 'stamp-pass' : 'stamp-rank');
+          stampEl.textContent = p.roundStamp;
+        } else if (p.finishRank > 0) {
           const rankLabels = { 1: 'TỚI NHẤT!', 2: 'VỀ NHÌ', 3: 'VỀ BA', 4: 'VỀ BÉT' };
           stampEl.classList.add('stamp-rank');
           stampEl.textContent = rankLabels[p.finishRank] || `HẠNG ${p.finishRank}`;
         } else if (p.hasPassed && viewState.phase === 'PLAYING') {
           stampEl.classList.add('stamp-pass');
           stampEl.textContent = 'BỎ LƯỢT';
+        }
+      }
+
+      const deltaEl = slot.querySelector('.seat-round-delta');
+      if (deltaEl) {
+        if (isFinished && typeof p.roundDelta === 'number') {
+          const sign = p.roundDelta > 0 ? '+' : '';
+          deltaEl.className = `seat-round-delta ${p.roundDelta >= 0 ? 'is-plus' : 'is-minus'}`;
+          deltaEl.textContent = p.roundTag
+            ? `${sign}${p.roundDelta} • ${p.roundTag}`
+            : `${sign}${p.roundDelta}`;
+        } else {
+          deltaEl.className = 'seat-round-delta';
+          deltaEl.textContent = '';
+        }
+      }
+
+      const revealedEl = slot.querySelector('.seat-revealed-hand');
+      if (revealedEl) {
+        if (
+          isFinished &&
+          posName !== 'bottom' &&
+          Array.isArray(p.revealedCards) &&
+          p.revealedCards.length > 0
+        ) {
+          const sig =
+            (stageMetrics.isCompact ? 'C:' : 'D:') +
+            p.revealedCards.map((c) => c.power).join(',');
+          if (revealedEl.dataset.sig !== sig) {
+            revealedEl.dataset.sig = sig;
+            revealedEl.innerHTML = '';
+            const len = p.revealedCards.length;
+            const miniOverlap = stageMetrics.isCompact
+              ? len > 9
+                ? -15
+                : len > 6
+                ? -13
+                : -9
+              : len > 9
+              ? -23
+              : len > 6
+              ? -18
+              : -13;
+
+            p.revealedCards.forEach((cardObj, idx) => {
+              const cardNode = createCardElement(cardObj, { mini: true });
+              cardNode.style.marginLeft = idx === 0 ? '0px' : `${miniOverlap}px`;
+              cardNode.style.animationDelay = `${idx * 22}ms`;
+              revealedEl.appendChild(cardNode);
+            });
+          }
+        } else if (revealedEl.dataset.sig || revealedEl.childNodes.length > 0) {
+          delete revealedEl.dataset.sig;
+          revealedEl.innerHTML = '';
         }
       }
     }
@@ -585,16 +644,17 @@
   }
 
   /**
-   * Vẽ các lá bài vừa đánh ra giữa bàn
+   * Vẽ các lá bài vừa đánh ra giữa bàn & thông báo đếm ngược 5s chia ván tiếp theo
    */
-  function renderCenterTable(currentCombo, previousCombo, lastActorName) {
+  function renderCenterTable(currentCombo, previousCombo, lastActorName, endCountdownState) {
     const prevZone = document.getElementById('previous-trick-cards');
     const curZone = document.getElementById('current-trick-cards');
     const captionEl = document.getElementById('trick-owner-caption');
+    const isEndCountdown = Boolean(endCountdownState && endCountdownState.active);
 
     if (prevZone) {
       prevZone.innerHTML = '';
-      if (previousCombo && Array.isArray(previousCombo.cards)) {
+      if (!isEndCountdown && previousCombo && Array.isArray(previousCombo.cards)) {
         previousCombo.cards.forEach((c) => {
           prevZone.appendChild(createCardElement(c, { selectable: false }));
         });
@@ -614,12 +674,32 @@
     }
 
     if (captionEl) {
-      if (currentCombo && lastActorName) {
-        captionEl.textContent = `${lastActorName}: ${currentCombo.spokenText.replace('!', '')}`;
+      if (isEndCountdown) {
+        captionEl.classList.add('is-countdown');
+        const sec = Math.max(0, Math.ceil(Number(endCountdownState.remainingSec) || 0));
+        const prefix = endCountdownState.headline ? `${endCountdownState.headline} • ` : '';
+        captionEl.textContent = sec > 0 ? `${prefix}Chia bài sau ${sec}s` : endCountdownState.headline || '';
       } else {
-        captionEl.textContent = '';
+        captionEl.classList.remove('is-countdown');
+        if (currentCombo && lastActorName) {
+          captionEl.textContent = `${lastActorName}: ${currentCombo.spokenText.replace('!', '')}`;
+        } else {
+          captionEl.textContent = '';
+        }
       }
     }
+  }
+
+  /**
+   * Cập nhật nhanh chữ đếm ngược 5s -> 1s giữa bàn mà không vẽ lại các lá bài đang lật
+   */
+  function updateNextRoundCountdown(headline, remainingSec) {
+    const captionEl = document.getElementById('trick-owner-caption');
+    if (!captionEl) return;
+    captionEl.classList.add('is-countdown');
+    const sec = Math.max(0, Math.ceil(Number(remainingSec) || 0));
+    const prefix = headline ? `${headline} • ` : '';
+    captionEl.textContent = sec > 0 ? `${prefix}Chia bài sau ${sec}s` : headline || '';
   }
 
   /**
@@ -888,6 +968,7 @@
     renderLiveRoomBar,
     updateStartOverlay,
     updateTurnCountdown,
+    updateNextRoundCountdown,
     createCardElement,
     seatToVisualPos,
     renderSeats,
