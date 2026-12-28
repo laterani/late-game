@@ -210,6 +210,25 @@
   }
 
   /**
+   * Kiểm tra xem sau khi đánh `moveCombo`, bài còn lại trên tay có bị rơi vào thế CHỈ CÒN TOÀN HEO hay không
+   * (dùng khi bật luật "Heo không được đánh cuối" để ưu tiên xả Heo trước lá bài thường cuối cùng).
+   */
+  function leavesOnlyPigs(hand, moveCombo) {
+    if (!Array.isArray(hand) || !moveCombo || moveCombo.length >= hand.length) return false;
+    const movePowers = new Set(moveCombo.cards.map((c) => c.power));
+    let remainingCount = 0;
+    for (const c of hand) {
+      if (!movePowers.has(c.power)) {
+        remainingCount++;
+        if (c.rankIndex !== RANK_2_INDEX) {
+          return false;
+        }
+      }
+    }
+    return remainingCount > 0;
+  }
+
+  /**
    * Quyết định nước đi cho Bot
    * @param {Array} botHand - Chỉ bài của riêng bot này (bản sao độc lập)
    * @param {Object} publicState - Chỉ thông tin công khai trên bàn:
@@ -227,17 +246,20 @@
     const hand = TLMN.Rules.sortCardsByRank(botHand);
     const difficulty = publicState.difficulty || 'medium';
     const target = publicState.currentCombo || null;
+    const noPigLast = Boolean(publicState.noPigLast);
 
     const validMoves = TLMN.Rules.generateValidMoves(hand, target, {
       hasPassedInTrick: Boolean(publicState.hasPassedInTrick),
-      mustIncludeThreeSpades: Boolean(publicState.mustIncludeThreeSpades)
+      mustIncludeThreeSpades: Boolean(publicState.mustIncludeThreeSpades),
+      noPigLast,
+      handSize: hand.length
     });
 
     if (validMoves.length === 0) {
-      return null; // Không có bài đỡ -> Bỏ lượt
+      return null; // Không có bài đỡ (hoặc chỉ còn 1 lá Heo khi bật cấm Heo cuối) -> Bỏ lượt
     }
 
-    // Nếu có thể đánh 1 phát HẾT SẠCH BÀI (Tới ngay lập tức!) -> Luôn đánh ở mọi cấp độ!
+    // Nếu có thể đánh 1 phát HẾT SẠCH BÀI hợp lệ -> Luôn đánh ở mọi cấp độ!
     const winningMove = validMoves.find((m) => m.length === hand.length);
     if (winningMove) {
       return winningMove;
@@ -245,7 +267,7 @@
 
     // --- CẤP ĐỘ DỄ (EASY) ---
     if (difficulty === 'easy') {
-      return decideEasyMove(hand, target, validMoves);
+      return decideEasyMove(hand, target, validMoves, noPigLast);
     }
 
     const plan = partitionHand(hand);
@@ -263,6 +285,7 @@
         dangerUrgent,
         nextPlayerAtOne,
         playedSet,
+        noPigLast,
         mustIncludeThreeSpades: Boolean(publicState.mustIncludeThreeSpades)
       });
     }
@@ -273,41 +296,45 @@
       dangerUrgent,
       minOpponentCards,
       nextPlayerAtOne,
-      playedSet
+      playedSet,
+      noPigLast
     });
   }
 
   /**
-   * Chiến thuật Bot Dễ: Đánh đơn giản, đôi khi bỏ qua nếu chỉ còn Heo mà bài trên bàn còn nhỏ
+   * Chiến thuật Bot Dễ: Đánh đơn giản, tránh tự giam Heo cuối khi bật luật cấm Heo cuối
    */
-  function decideEasyMove(hand, target, validMoves) {
+  function decideEasyMove(hand, target, validMoves, noPigLast) {
+    const safePool = noPigLast
+      ? validMoves.filter((m) => !leavesOnlyPigs(hand, m))
+      : validMoves;
+    const pool = safePool.length > 0 ? safePool : validMoves;
+
     if (!target) {
-      // Mở vòng: Ưu tiên đánh bộ nhiều lá nhỏ hoặc lá lẻ nhỏ nhất
-      const multi = validMoves.filter((m) => m.length >= 2 && !m.isSpecial && m.rankIndex < RANK_2_INDEX);
+      const multi = pool.filter((m) => m.length >= 2 && !m.isSpecial && m.rankIndex < RANK_2_INDEX);
       if (multi.length > 0 && Math.random() < 0.65) {
         return multi[0];
       }
-      return validMoves[0];
+      return pool[0];
     }
 
-    // Nếu có cơ hội chặt heo, bot dễ vẫn chặt 75% thời gian
-    const chopMove = validMoves.find((m) => m.isChop);
+    const chopMove = pool.find((m) => m.isChop);
     if (chopMove && Math.random() < 0.75) {
       return chopMove;
     }
 
-    // Đỡ bài thường bằng nước nhỏ nhất hợp lệ (hạn chế đem Tứ quý chặt lung tung hoặc đem Heo đập lá 3..7)
-    const normalMoves = validMoves.filter((m) => !m.isSpecial);
+    const normalMoves = pool.filter((m) => !m.isSpecial);
     if (normalMoves.length === 0) return null;
 
     const chosen = normalMoves[0];
     if (
+      !noPigLast &&
       chosen.rankIndex === RANK_2_INDEX &&
       target.rankIndex <= 5 &&
       hand.length > 5 &&
       Math.random() < 0.55
     ) {
-      return null; // Giữ heo sơ bộ
+      return null;
     }
     return chosen;
   }
@@ -319,6 +346,7 @@
     // Kiểm tra chiến thuật "Về đích 2 nhịp": Nếu còn đúng 2 bộ và có 1 bộ là bài Chủ (Boss) -> đánh bài Chủ trước rồi thoát bộ cuối!
     if (ctx.difficulty === 'hard' && plan.estimatedTurns === 2) {
       for (const m of validMoves) {
+        if (ctx.noPigLast && leavesOnlyPigs(hand, m)) continue;
         if (m.type === COMBO_TYPES.SINGLE && isBossSingle(m.highPower, hand, ctx.playedSet)) {
           const rest = hand.filter((c) => c.power !== m.highPower);
           const restCombo = TLMN.Rules.analyzeCombo(rest);
@@ -329,8 +357,8 @@
       }
     }
 
-    // Nếu bot đang cầm Hàng (Tứ quý / Đôi thông) ở cấp Khó và chưa gấp, ưu tiên thả lẻ trung bình-cao (10, J, Q, K) để câu Heo đối phương!
     const hasChopWeapon = plan.groups.specials.length > 0;
+    const nonPigCount = hand.filter((c) => c.rankIndex !== RANK_2_INDEX).length;
 
     let bestMove = validMoves[0];
     let bestScore = -Infinity;
@@ -339,6 +367,15 @@
       let score = 0;
       const breakPenalty = computeBreakPenalty(hand, move, plan);
       score -= breakPenalty;
+
+      // Khi bật luật "Heo không được đánh cuối": Tuyệt đối tránh đánh hết bài thường để bị kẹt mỗi Heo trên tay!
+      if (ctx.noPigLast) {
+        if (leavesOnlyPigs(hand, move)) {
+          score -= 260;
+        } else if (move.rankIndex === RANK_2_INDEX && nonPigCount <= 2) {
+          score += 95; // Chủ động xả Heo ngay khi trên tay chỉ còn 1–2 lá bài thường để về đích!
+        }
+      }
 
       // Không tự khui Hàng (Tứ quý / Đôi thông) để mở vòng trừ khi chỉ còn 1-2 nhịp về đích hoặc tránh thối cuối ván!
       if (move.isSpecial) {
@@ -407,11 +444,20 @@
 
     let bestMove = null;
     let bestScore = -Infinity;
+    const nonPigCount = hand.filter((c) => c.rankIndex !== RANK_2_INDEX).length;
 
     for (const move of validMoves) {
       let score = 30;
       const breakPenalty = computeBreakPenalty(hand, move, plan);
       score -= breakPenalty;
+
+      if (ctx.noPigLast) {
+        if (leavesOnlyPigs(hand, move)) {
+          score -= 130;
+        } else if (move.rankIndex === RANK_2_INDEX && nonPigCount <= 2) {
+          score += 55; // Tranh thủ tống Heo đi trước khi hết lá thường
+        }
+      }
 
       // Ưu tiên dùng bài vừa đủ lớn để đỡ (tiết kiệm bài cao)
       score -= (move.highPower - target.highPower) * 0.65;
@@ -480,7 +526,8 @@
    * - Đỡ bài trên bàn: Ưu tiên Hàng chặt Heo -> Sảnh / Đôi / Con lẻ vừa đủ thắng mà không xé bộ mạnh
    */
   function suggestMovesForPlayer(playerHand, currentCombo, options) {
-    const validMoves = TLMN.Rules.generateValidMoves(playerHand, currentCombo, options);
+    const opts = Object.assign({ noPigLast: false }, options);
+    const validMoves = TLMN.Rules.generateValidMoves(playerHand, currentCombo, opts);
     if (validMoves.length === 0) return [];
 
     const plan = partitionHand(playerHand);
@@ -488,9 +535,14 @@
     const scored = validMoves.map((m) => {
       let priority = 0;
 
-      // 1. Nước đánh 1 phát hết sạch bài trên tay (Tới luôn!) -> ưu tiên tuyệt đối
+      // 1. Nước đánh 1 phát hết sạch bài trên tay hợp lệ (Tới luôn!) -> ưu tiên tuyệt đối
       if (m.length === playerHand.length) {
         priority += 2500;
+      }
+
+      // Khi bật luật "Heo không được đánh cuối": Không gợi ý đánh lá thường cuối cùng khiến trên tay bị kẹt lại mỗi Heo!
+      if (opts.noPigLast && leavesOnlyPigs(playerHand, m)) {
+        priority -= 1500;
       }
 
       // 2. Cơ hội chặt Heo / Đôi Heo / Hàng -> ưu tiên rất cao (chọn hàng vừa đủ nhỏ trước)

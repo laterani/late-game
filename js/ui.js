@@ -461,6 +461,12 @@
       }
     }
 
+    const tableNoPigEl = document.getElementById('table-no-pig-last');
+    if (tableNoPigEl) {
+      tableNoPigEl.disabled = roomMode === 'guest';
+      tableNoPigEl.checked = Boolean(viewState.noPigLast);
+    }
+
     for (let s = 0; s < 4; s++) {
       const p = seats[s];
       const visualPos = seatToVisualPos(s, mySeat);

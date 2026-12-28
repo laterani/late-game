@@ -345,6 +345,126 @@ for (const ci of Constants.QUICK_CHAT_ITEMS) {
   assert(Constants.QUICK_EMOTES.some((e) => e.emoteId === ci.emoteId), 'Thiếu icon động liên kết cho câu chat: ' + ci.id);
 }
 
+console.log('9d. Kiểm tra luật tùy chọn "Heo không được đánh cuối" & mô phỏng 120 ván 4 Bot...');
+// Mặc định không tích (noPigLast = false): được đánh Heo cuối bình thường
+const lastSinglePig = Rules.analyzeCombo(cards('2H'));
+assert.strictEqual(Rules.canBeatCombo(lastSinglePig, null, { noPigLast: false, handSize: 1 }).ok, true);
+// Khi tích chọn (noPigLast = true): cấm đánh Heo lẻ / Đôi Heo ở nước cuối cùng (handSize === length)
+const checkSinglePigLast = Rules.canBeatCombo(lastSinglePig, null, { noPigLast: true, handSize: 1 });
+assert.strictEqual(checkSinglePigLast.ok, false);
+assert.strictEqual(checkSinglePigLast.reason, 'Heo không được đánh cuối');
+assert.strictEqual(
+  Rules.canBeatCombo(Rules.analyzeCombo(cards('2S 2H')), null, { noPigLast: true, handSize: 2 }).ok,
+  false
+);
+// Nhưng nếu trên tay còn 2 lá (ví dụ [2♠, 2♥] hoặc [5♠, 2♥]) mà chỉ đánh 1 lá Heo (chưa phải lá cuối) thì vẫn HỢP LỆ!
+assert.strictEqual(Rules.canBeatCombo(lastSinglePig, null, { noPigLast: true, handSize: 2 }).ok, true);
+// Gợi ý thông minh khi cầm [5♠, 2♥] với noPigLast = true: phải gợi ý đánh 2♥ trước để chừa 5♠ về đích hợp lệ!
+const suggestNoPigLast = Bot.suggestMovesForPlayer(cards('5S 2H'), null, { noPigLast: true });
+assert.strictEqual(suggestNoPigLast[0].cards[0].id, '2H');
+
+// Mô phỏng 120 ván đấu 4 Bot với noPigLast = true
+for (let g = 0; g < 120; g++) {
+  const diff = difficulties[g % 3];
+  const hands = Rules.dealHands();
+  let turn = Rules.findThreeSpadesHolder(hands);
+  let must3S = true;
+  if ([0, 1, 2, 3].some((s) => Rules.checkInstantWin(hands[s], true))) continue;
+
+  let currentCombo = null;
+  let lastActor = -1;
+  let passed = [false, false, false, false];
+  const playedHistory = [];
+  let steps = 0;
+
+  while (steps < 450) {
+    steps++;
+    const move = Bot.decideMove(hands[turn], {
+      currentCombo,
+      hasPassedInTrick: passed[turn],
+      mustIncludeThreeSpades: must3S,
+      noPigLast: true,
+      opponentCardCounts: [
+        hands[(turn + 1) % 4].length,
+        hands[(turn + 2) % 4].length,
+        hands[(turn + 3) % 4].length
+      ],
+      playedCardsHistory: playedHistory,
+      difficulty: diff
+    });
+
+    if (move) {
+      const check = Rules.canBeatCombo(move, currentCombo, {
+        hasPassedInTrick: passed[turn],
+        mustIncludeThreeSpades: must3S,
+        noPigLast: true,
+        handSize: hands[turn].length
+      });
+      assert.strictEqual(check.ok, true, 'Bot vi phạm luật Heo không được đánh cuối!');
+      const pSet = new Set(move.cards.map((c) => c.power));
+      hands[turn] = hands[turn].filter((c) => !pSet.has(c.power));
+      playedHistory.push(...move.cards);
+      currentCombo = move;
+      lastActor = turn;
+      must3S = false;
+      passed[turn] = false;
+
+      if (hands[turn].length === 0) {
+        assert(
+          !move.cards.some((c) => c.rankIndex === Constants.RANK_2_INDEX),
+          'Nước về đích cuối cùng không bao giờ được chứa Heo khi bật noPigLast!'
+        );
+        break;
+      }
+    } else {
+      passed[turn] = true;
+    }
+
+    // Tìm lượt tiếp theo (nếu chủ vòng bị kẹt 1 lá Heo cuối thì nhường cái cho người kế tiếp)
+    let nextFound = false;
+    const startFresh = (owner) => {
+      currentCombo = null;
+      passed = [false, false, false, false];
+      for (let off = 0; off < 4; off++) {
+        const cSeat = (owner + off) % 4;
+        if (
+          hands[cSeat].length > 0 &&
+          Rules.generateValidMoves(hands[cSeat], null, { noPigLast: true }).length > 0
+        ) {
+          turn = cSeat;
+          lastActor = cSeat;
+          return true;
+        }
+      }
+      return false;
+    };
+
+    if (!currentCombo) {
+      if (!startFresh((turn + 1) % 4)) break;
+      nextFound = true;
+    } else {
+      for (let k = 1; k <= 4; k++) {
+        const cand = (turn + k) % 4;
+        if (cand === lastActor) {
+          if (!startFresh(lastActor)) {
+            steps = -1; // Tất cả người còn lại đều chỉ còn 1 lá Heo bị khóa -> ván kết thúc hợp lệ
+          }
+          nextFound = true;
+          break;
+        }
+        if (hands[cand].length > 0 && !passed[cand]) {
+          turn = cand;
+          nextFound = true;
+          break;
+        }
+      }
+    }
+    if (steps === -1) break;
+    assert(nextFound, 'Không tìm thấy lượt tiếp theo ở chế độ cấm Heo cuối!');
+  }
+  assert(steps < 450, 'Ván bài vượt quá giới hạn bước khi bật cấm Heo cuối!');
+}
+
 console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');

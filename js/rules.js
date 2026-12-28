@@ -325,7 +325,15 @@
    * - chopType: null | 'CHOP_PIG' | 'CHOP_PAIR_PIG' | 'CHOP_OVERLAP'
    */
   function canBeatCombo(candidate, target, options) {
-    const opts = Object.assign({ hasPassedInTrick: false, mustIncludeThreeSpades: false }, options);
+    const opts = Object.assign(
+      {
+        hasPassedInTrick: false,
+        mustIncludeThreeSpades: false,
+        noPigLast: false,
+        handSize: 0
+      },
+      options
+    );
 
     if (!candidate || !candidate.valid) {
       return { ok: false, isChop: false, chopType: null, reason: candidate ? candidate.reason : 'Bài không hợp lệ' };
@@ -342,6 +350,21 @@
           reason: 'Ván đầu phải đánh bài có 3♠'
         };
       }
+    }
+
+    // Luật tùy chọn: Heo (lá 2) không được đánh cuối để Tới
+    if (
+      opts.noPigLast &&
+      opts.handSize > 0 &&
+      candidate.length >= opts.handSize &&
+      candidate.cards.some((c) => c.rankIndex === RANK_2_INDEX)
+    ) {
+      return {
+        ok: false,
+        isChop: false,
+        chopType: null,
+        reason: 'Heo không được đánh cuối'
+      };
     }
 
     // Mở vòng mới (bàn đang trống)
@@ -590,7 +613,18 @@
    * Sinh tất cả các tổ hợp hợp lệ có thể đánh được từ bộ bài trên tay để thắng `targetCombo`
    */
   function generateValidMoves(hand, targetCombo, options) {
-    const opts = Object.assign({ hasPassedInTrick: false, mustIncludeThreeSpades: false }, options);
+    const opts = Object.assign(
+      {
+        hasPassedInTrick: false,
+        mustIncludeThreeSpades: false,
+        noPigLast: false,
+        handSize: Array.isArray(hand) ? hand.length : 0
+      },
+      options
+    );
+    if (!opts.handSize && Array.isArray(hand)) {
+      opts.handSize = hand.length;
+    }
     const sorted = sortCardsByRank(hand);
     const byRank = Array.from({ length: 13 }, () => []);
     for (const c of sorted) {

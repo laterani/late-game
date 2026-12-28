@@ -221,6 +221,10 @@
         <button type="button" id="btn-sort" class="retro-btn btn-sort" title="Phím tắt: S">
           Sắp xếp
         </button>
+        <label class="rule-check-pill" for="table-no-pig-last" title="Khi tích vào: Không được đánh Heo (lá 2) ở nước cuối cùng">
+          <input id="table-no-pig-last" type="checkbox">
+          <span>Heo không đánh cuối</span>
+        </label>
       </div>
 
       <div class="control-group-center">
@@ -435,6 +439,11 @@
             </div>
 
             <div class="setting-row">
+              <label class="setting-label" for="set-no-pig-last">Heo không được đánh cuối</label>
+              <input id="set-no-pig-last" type="checkbox" switch>
+            </div>
+
+            <div class="setting-row">
               <label class="setting-label" for="set-difficulty">Độ khó Máy</label>
               <select id="set-difficulty" class="retro-select">
                 <option value="easy">Dễ</option>
@@ -622,7 +631,7 @@
           </ul>
         </li>
         <li><strong>Tới Trắng:</strong> Sảnh Rồng, 6 Đôi thông, Tứ quý Heo, 5 Đôi thông, 4 Sám cô, 6 Đôi, hoặc Tứ quý 3 ở ván đầu.</li>
-        <li><strong>Thối bài &amp; Cóng:</strong> Cuối ván còn Heo, Tứ quý, Đôi thông bị phạt thối; còn đủ 13 lá bị phạt Cóng.</li>
+        <li><strong>Thối bài &amp; Cóng:</strong> Cuối ván còn Heo, Tứ quý, Đôi thông bị phạt thối; còn đủ 13 lá bị phạt Cóng. Nếu tích chọn <strong>Heo không được đánh cuối</strong>, người chơi không được đánh lá 2 ở lượt thoát bài cuối cùng.</li>
       </ul>
     </div>
     <div class="dialog-footer">

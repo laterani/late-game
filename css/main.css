@@ -1028,6 +1028,47 @@ html.is-compact-stage .quick-chat-item {
   gap: 10px;
 }
 
+/* Ô tích nhanh "Heo không đánh cuối" ngay dưới bàn chơi */
+.rule-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(216, 166, 58, 0.55);
+  background: linear-gradient(180deg, rgba(59, 31, 13, 0.92), rgba(29, 14, 5, 0.92));
+  color: #e8d5b5;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.rule-check-pill:hover {
+  border-color: var(--gold-bright);
+  color: #fff9e6;
+}
+
+.rule-check-pill input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #2ecc71;
+  cursor: pointer;
+}
+
+.rule-check-pill:has(input:checked) {
+  border-color: #7bed9f;
+  background: linear-gradient(180deg, #1b5e32, #0e381c);
+  color: #eaffef;
+}
+
+.rule-check-pill:has(input:disabled) {
+  opacity: 0.78;
+  cursor: default;
+}
+
 /* Lộ bài của 3 Bot ở cuối ván để minh bạch tuyệt đối */
 .revealed-bot-hand {
   display: flex;
@@ -1840,6 +1881,17 @@ html.is-compact-stage .retro-btn.btn-sort,
 html.is-compact-stage .retro-btn.btn-restart {
   font-size: 11.5px;
   padding: 5px 9px;
+}
+
+html.is-compact-stage .rule-check-pill {
+  padding: 4px 7px;
+  font-size: 10.5px;
+  gap: 4px;
+}
+
+html.is-compact-stage .rule-check-pill input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
 }
 
 html.is-compact-stage .dialog-header {

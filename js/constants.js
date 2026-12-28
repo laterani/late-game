@@ -434,6 +434,7 @@
     botSpeed: 'normal',        // 'fast' | 'normal' | 'slow'
     difficulty: 'medium',      // 'easy' | 'medium' | 'hard'
     ruleSet: 'nhat_an_tat',    // 'nhat_an_tat' | 'xep_hang'
+    noPigLast: false,          // Khi tích vào: Cấm đánh Heo (2) ở nước cuối cùng
     turnTimeoutSec: 20,        // 15 | 20 | 30 (giây tự đánh con nhỏ nhất hợp lệ)
     caroBoardSize: 10,         // 3 | 5 | 10 | 15
     caroBotDifficulty: 'medium', // 'easy' | 'medium' | 'hard'

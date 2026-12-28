@@ -45,6 +45,7 @@
       if (!['nhat_an_tat', 'xep_hang'].includes(merged.ruleSet)) {
         merged.ruleSet = 'nhat_an_tat';
       }
+      merged.noPigLast = Boolean(merged.noPigLast);
       if (![15, 20, 30].includes(Number(merged.turnTimeoutSec))) {
         merged.turnTimeoutSec = 20;
       } else {

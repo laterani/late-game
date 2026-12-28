@@ -376,6 +376,24 @@
       });
     }
 
+    // Tích chọn nhanh luật "Heo không được đánh cuối" ngay dưới bàn chơi
+    const tableNoPigCheckbox = document.getElementById('table-no-pig-last');
+    if (tableNoPigCheckbox) {
+      tableNoPigCheckbox.addEventListener('change', () => {
+        if (TLMN.Multiplayer.getState().mode === 'guest') return;
+        settings.noPigLast = Boolean(tableNoPigCheckbox.checked);
+        TLMN.Storage.saveSettings(settings);
+        const setNoPigEl = document.getElementById('set-no-pig-last');
+        if (setNoPigEl) setNoPigEl.checked = settings.noPigLast;
+
+        state.lastAutoSuggestTurnKey = '';
+        if (TLMN.Multiplayer.getState().mode === 'host') {
+          syncHostToGuests({ type: 'ROSTER_UPDATE' });
+        }
+        refreshAllUI();
+      });
+    }
+
     // Tạo menu Tán Gẫu Nhanh: Lưới 8 Icon động vui nhộn + 6 câu thoại giàu ngữ điệu
     const chatMenu = document.getElementById('quick-chat-menu');
     const chatDetails = document.getElementById('quick-chat-details');
@@ -830,7 +848,16 @@
         if (msg.action === 'PLAY' && Array.isArray(msg.cardPowers)) {
           executeGuestPlayOnHost(guestSeat, msg.cardPowers);
         } else if (msg.action === 'PASS') {
-          if (state.phase === 'PLAYING' && state.currentTurnSeat === guestSeat && state.currentCombo) {
+          const guestHasNoValidOpenMove =
+            !state.currentCombo &&
+            TLMN.Rules.generateValidMoves(state.hands[guestSeat], null, {
+              noPigLast: Boolean(settings.noPigLast)
+            }).length === 0;
+          if (
+            state.phase === 'PLAYING' &&
+            state.currentTurnSeat === guestSeat &&
+            (state.currentCombo || guestHasNoValidOpenMove)
+          ) {
             executePassTurn(guestSeat);
           }
         } else if (msg.action === 'REQUEST_NEW_ROUND' && state.phase === 'FINISHED') {
@@ -1085,7 +1112,9 @@
 
     const smallestMove = TLMN.Rules.findSmallestValidMove(hand, state.currentCombo, {
       hasPassedInTrick: state.passedInTrick[seat],
-      mustIncludeThreeSpades: state.mustIncludeThreeSpades
+      mustIncludeThreeSpades: state.mustIncludeThreeSpades,
+      noPigLast: Boolean(settings.noPigLast),
+      handSize: hand.length
     });
 
     if (seat === 0) {
@@ -1313,7 +1342,9 @@
     const combo = TLMN.Rules.analyzeCombo(chosenCards);
     const check = TLMN.Rules.canBeatCombo(combo, state.currentCombo, {
       hasPassedInTrick: state.passedInTrick[0],
-      mustIncludeThreeSpades: state.mustIncludeThreeSpades
+      mustIncludeThreeSpades: state.mustIncludeThreeSpades,
+      noPigLast: Boolean(settings.noPigLast),
+      handSize: state.hands[0].length
     });
 
     if (!check.ok) return;
@@ -1336,7 +1367,9 @@
     const combo = TLMN.Rules.analyzeCombo(chosenCards);
     const check = TLMN.Rules.canBeatCombo(combo, state.currentCombo, {
       hasPassedInTrick: state.passedInTrick[seat],
-      mustIncludeThreeSpades: state.mustIncludeThreeSpades
+      mustIncludeThreeSpades: state.mustIncludeThreeSpades,
+      noPigLast: Boolean(settings.noPigLast),
+      handSize: state.hands[seat].length
     });
     if (!check.ok) return;
 
@@ -1352,7 +1385,14 @@
       return;
     }
 
-    if (state.phase !== 'PLAYING' || state.currentTurnSeat !== 0 || !state.currentCombo) return;
+    const stuckOnOpenTrick =
+      !state.currentCombo &&
+      TLMN.Rules.generateValidMoves(state.hands[0], null, {
+        noPigLast: Boolean(settings.noPigLast)
+      }).length === 0;
+    if (state.phase !== 'PLAYING' || state.currentTurnSeat !== 0 || (!state.currentCombo && !stuckOnOpenTrick)) {
+      return;
+    }
     state.selectedPowers.clear();
     executePassTurn(0);
   }
@@ -1500,7 +1540,8 @@
 
     const possibleMoves = TLMN.Rules.generateValidMoves(state.hands[seat], state.currentCombo, {
       hasPassedInTrick: state.passedInTrick[seat],
-      mustIncludeThreeSpades: false
+      mustIncludeThreeSpades: false,
+      noPigLast: Boolean(settings.noPigLast)
     });
     const hadNoValidCard = possibleMoves.length === 0;
 
@@ -1519,6 +1560,9 @@
     TLMN.Voice.speakSequence({ key: passKey, text: passText }, actor.voiceProfile);
 
     advanceToNextTurn(seat);
+    if (state.phase !== 'PLAYING') {
+      return;
+    }
     startTurnTimer();
 
     syncHostToGuests({
@@ -1533,6 +1577,11 @@
   }
 
   function advanceToNextTurn(fromSeat) {
+    if (!state.currentCombo) {
+      startFreshTrickFromOwner((fromSeat + 1) % 4);
+      return;
+    }
+
     const ownerSeat = state.lastActorSeat;
 
     for (let step = 1; step <= 4; step++) {
@@ -1564,23 +1613,45 @@
     startFreshTrickFromOwner(ownerSeat);
   }
 
+  function seatCanOpenFreshTrick(seatIdx) {
+    if (!state.hands[seatIdx] || state.hands[seatIdx].length === 0) return false;
+    if (!settings.noPigLast) return true;
+    const moves = TLMN.Rules.generateValidMoves(state.hands[seatIdx], null, {
+      hasPassedInTrick: false,
+      mustIncludeThreeSpades: false,
+      noPigLast: true,
+      handSize: state.hands[seatIdx].length
+    });
+    return moves.length > 0;
+  }
+
   function startFreshTrickFromOwner(ownerSeat) {
     state.currentCombo = null;
     state.previousCombo = null;
     state.passedInTrick = [false, false, false, false];
     state.declinedNoRoundChop.clear();
 
-    if (state.hands[ownerSeat].length > 0) {
-      state.currentTurnSeat = ownerSeat;
-      return;
-    }
+    for (let offset = 0; offset < 4; offset++) {
+      const candidate = (ownerSeat + offset) % 4;
+      if (state.hands[candidate].length === 0) continue;
 
-    for (let step = 1; step <= 4; step++) {
-      const next = (ownerSeat + step) % 4;
-      if (state.hands[next].length > 0) {
-        state.currentTurnSeat = next;
+      if (seatCanOpenFreshTrick(candidate)) {
+        if (offset > 0 && state.hands[ownerSeat].length > 0) {
+          const trappedPos = TLMN.UI.seatToVisualPos(ownerSeat, getMySeatIndex());
+          TLMN.Effects.showSpeechBubble(trappedPos, 'Kẹt Heo cuối!', 'warn');
+        }
+        state.currentTurnSeat = candidate;
+        state.lastActorSeat = candidate;
         return;
       }
+    }
+
+    // Trường hợp cực hiếm: Tất cả người chơi còn lại trên bàn đều chỉ còn đúng 1 lá Heo cuối bị khóa -> kết thúc ván
+    const remainingSeats = [0, 1, 2, 3].filter((s) => state.hands[s].length > 0 && !state.finishOrder.includes(s));
+    if (remainingSeats.length > 0) {
+      remainingSeats.sort((a, b) => state.hands[b][0].power - state.hands[a][0].power);
+      state.finishOrder.push(remainingSeats[0]);
+      finishRound();
     }
   }
 
@@ -1749,6 +1820,7 @@
       currentCombo: state.currentCombo,
       hasPassedInTrick: state.passedInTrick[botSeat],
       mustIncludeThreeSpades: state.mustIncludeThreeSpades,
+      noPigLast: Boolean(settings.noPigLast),
       opponentCardCounts,
       playedCardsHistory: state.playedCardsHistory.slice(),
       difficulty: settings.difficulty
@@ -1771,10 +1843,13 @@
     const targetCombo = getLocalCurrentCombo();
     const hasPassed = getLocalHasPassed();
     const must3S = getLocalMustInclude3Spades();
+    const noPigLast = getLocalNoPigLast();
 
     const candidates = TLMN.Bot.findSmartCombosForCard(myHand, anchorCard, targetCombo, {
       hasPassedInTrick: hasPassed,
-      mustIncludeThreeSpades: must3S
+      mustIncludeThreeSpades: must3S,
+      noPigLast,
+      handSize: myHand.length
     });
 
     if (candidates.length === 0) return;
@@ -1839,6 +1914,7 @@
         lastActorSeat: state.lastActorSeat,
         difficulty: settings.difficulty,
         ruleSet: settings.ruleSet,
+        noPigLast: Boolean(settings.noPigLast),
         turnTimeoutSec: Number(settings.turnTimeoutSec) || 20,
         turnRemainingMs:
           state.phase === 'PLAYING' && state.turnDeadlineAt > Date.now()
@@ -1931,6 +2007,7 @@
       lastActorSeat: snap.lastActorSeat,
       difficulty: snap.difficulty,
       ruleSet: snap.ruleSet,
+      noPigLast: Boolean(snap.noPigLast),
       turnTimeoutSec: Number(snap.turnTimeoutSec) || 20,
       turnDeadlineAt:
         snap.phase === 'PLAYING' && Number(snap.turnRemainingMs) > 0
@@ -2028,6 +2105,12 @@
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest' && guestViewSnapshot) return Boolean(guestViewSnapshot.mustIncludeThreeSpades);
     return state.mustIncludeThreeSpades;
+  }
+
+  function getLocalNoPigLast() {
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest' && guestViewSnapshot) return Boolean(guestViewSnapshot.noPigLast);
+    return Boolean(settings && settings.noPigLast);
   }
 
   /**
@@ -2143,12 +2226,14 @@
           };
         });
 
+    const noPigLast = getLocalNoPigLast();
     TLMN.UI.renderSeats({
       seats: seatsForView,
       currentTurnSeat,
       mySeat,
       phase,
       roundNumber,
+      noPigLast,
       turnTimeoutSec: isGuest ? guestViewSnapshot.turnTimeoutSec : settings.turnTimeoutSec,
       turnRemainingSec: getCurrentTurnRemainingSec(),
       difficultyLabel: diffNames[diffCode] || 'Trung bình',
@@ -2170,13 +2255,15 @@
       state.lastTurnHadValidMove = true;
     } else {
       const comboSig = curCombo ? curCombo.cards.map((c) => c.power).join(',') : 'LEAD';
-      const turnKey = `${roundNumber}:${mySeat}:${comboSig}:${myHand.length}:${hasPassed ? 1 : 0}:${must3S ? 1 : 0}`;
+      const turnKey = `${roundNumber}:${mySeat}:${comboSig}:${myHand.length}:${hasPassed ? 1 : 0}:${must3S ? 1 : 0}:${noPigLast ? 1 : 0}`;
       if (state.lastAutoSuggestTurnKey !== turnKey) {
         state.lastAutoSuggestTurnKey = turnKey;
 
         const suggestions = TLMN.Bot.suggestMovesForPlayer(myHand, curCombo, {
           hasPassedInTrick: hasPassed,
-          mustIncludeThreeSpades: must3S
+          mustIncludeThreeSpades: must3S,
+          noPigLast,
+          handSize: myHand.length
         });
         state.lastTurnHadValidMove = suggestions.length > 0;
 
@@ -2188,7 +2275,9 @@
           if (preAnalyzed.valid) {
             const preCheck = TLMN.Rules.canBeatCombo(preAnalyzed, curCombo, {
               hasPassedInTrick: hasPassed,
-              mustIncludeThreeSpades: must3S
+              mustIncludeThreeSpades: must3S,
+              noPigLast,
+              handSize: myHand.length
             });
             keepPreSelected = preCheck.ok;
           }
@@ -2256,8 +2345,13 @@
       feedbackText = '';
     } else if (selectedCards.length === 0) {
       if (isMyTurn) {
-        if (!state.lastTurnHadValidMove && curCombo) {
-          feedbackText = 'Không có bài đỡ';
+        if (!state.lastTurnHadValidMove) {
+          feedbackText =
+            noPigLast && myHand.length > 0 && myHand.every((c) => c.rankIndex === RANK_2_INDEX)
+              ? 'Heo không được đánh cuối — Bấm Bỏ lượt'
+              : curCombo
+              ? 'Không có bài đỡ'
+              : '';
           feedbackTone = 'invalid';
         } else if (must3S) {
           feedbackText = 'Đánh bài có 3♠';
@@ -2271,7 +2365,9 @@
       } else if (isMyTurn) {
         const beatCheck = TLMN.Rules.canBeatCombo(analyzed, curCombo, {
           hasPassedInTrick: hasPassed,
-          mustIncludeThreeSpades: must3S
+          mustIncludeThreeSpades: must3S,
+          noPigLast,
+          handSize: myHand.length
         });
         if (beatCheck.ok) {
           canPlay = true;
@@ -2324,7 +2420,7 @@
       feedbackText,
       feedbackTone,
       canPlay,
-      canPass: isMyTurn && Boolean(curCombo),
+      canPass: isMyTurn && (Boolean(curCombo) || !state.lastTurnHadValidMove),
       canSort: myHand.length > 1,
       canRestart:
         !isWaitingGuest &&
@@ -2368,9 +2464,14 @@
     document.getElementById('set-turn-timeout').value = String(settings.turnTimeoutSec || 20);
     document.getElementById('set-difficulty').value = settings.difficulty;
     document.getElementById('set-ruleset').value = settings.ruleSet;
+    document.getElementById('set-no-pig-last').checked = Boolean(settings.noPigLast);
     const tableTimeoutEl = document.getElementById('table-turn-timeout');
     if (tableTimeoutEl && TLMN.Multiplayer.getState().mode !== 'guest') {
       tableTimeoutEl.value = String(settings.turnTimeoutSec || 20);
+    }
+    const tableNoPigEl = document.getElementById('table-no-pig-last');
+    if (tableNoPigEl && TLMN.Multiplayer.getState().mode !== 'guest') {
+      tableNoPigEl.checked = Boolean(settings.noPigLast);
     }
 
     // Phần riêng Cờ Caro
@@ -2397,15 +2498,24 @@
 
     // Riêng Tiến Lên
     const prevTimeoutSec = settings.turnTimeoutSec;
+    const prevNoPigLast = Boolean(settings.noPigLast);
     const parsedTimeout = Number(document.getElementById('set-turn-timeout').value);
     settings.turnTimeoutSec = [15, 20, 30].includes(parsedTimeout) ? parsedTimeout : 20;
     settings.botSpeed = document.getElementById('set-bot-speed').value;
     settings.difficulty = document.getElementById('set-difficulty').value;
     settings.ruleSet = document.getElementById('set-ruleset').value;
+    settings.noPigLast = Boolean(document.getElementById('set-no-pig-last').checked);
 
     const tableTimeoutEl = document.getElementById('table-turn-timeout');
     if (tableTimeoutEl && TLMN.Multiplayer.getState().mode !== 'guest') {
       tableTimeoutEl.value = String(settings.turnTimeoutSec);
+    }
+    const tableNoPigEl = document.getElementById('table-no-pig-last');
+    if (tableNoPigEl && TLMN.Multiplayer.getState().mode !== 'guest') {
+      tableNoPigEl.checked = settings.noPigLast;
+    }
+    if (settings.noPigLast !== prevNoPigLast) {
+      state.lastAutoSuggestTurnKey = '';
     }
 
     if (
