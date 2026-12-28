@@ -85,6 +85,249 @@
   border-color: #ffe26a;
 }
 
+/* Ghế trên cùng: mở bong bóng thoại xuống dưới để không chạm thanh tiêu đề trên điện thoại */
+.seat-slot[data-pos="top"] .speech-bubble {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+.seat-slot[data-pos="top"] .speech-bubble::after {
+  top: auto;
+  bottom: 100%;
+  border-width: 0 6px 6px 6px;
+  border-color: transparent transparent #d89b1c transparent;
+}
+
+/* ================= STICKER ICON ĐỘNG BẬT LÊN NGAY TRÊN AVATAR NGƯỜI CHƠI ================= */
+.seat-emote-stage {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  transform: translateY(-50%) scale(0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 26;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.72));
+  transition: transform 0.2s cubic-bezier(0.2, 0.95, 0.3, 1.38), opacity 0.16s ease;
+}
+
+.seat-emote-stage.is-active {
+  opacity: 1;
+  transform: translateY(-50%) scale(1.1);
+}
+
+.seat-emote-stage .emote-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+html.is-compact-stage .seat-emote-stage {
+  left: 2px;
+  width: 38px;
+  height: 38px;
+}
+
+/* Hoạt ảnh sống động cho cả 8 biểu cảm SVG (chạy trong menu & khi phóng lên bàn) */
+.emote-laugh .em-head {
+  transform-origin: 32px 34px;
+  animation: emoteLaughBounce 0.36s ease-in-out infinite alternate;
+}
+.emote-laugh .em-mouth {
+  transform-origin: 32px 38px;
+  animation: emoteMouthChuckle 0.24s ease-in-out infinite alternate;
+}
+.emote-laugh .em-tear-l {
+  transform-origin: 15px 31px;
+  animation: emoteTearLeft 0.55s ease-out infinite;
+}
+.emote-laugh .em-tear-r {
+  transform-origin: 49px 31px;
+  animation: emoteTearRight 0.55s ease-out infinite;
+}
+
+.emote-cry .em-head {
+  transform-origin: 32px 34px;
+  animation: emoteCryQuiver 0.28s ease-in-out infinite alternate;
+}
+.emote-cry .em-stream-l,
+.emote-cry .em-stream-r {
+  transform-origin: center 33px;
+  animation: emoteTearStream 0.5s ease-in-out infinite alternate;
+}
+.emote-cry .em-drop-l,
+.emote-cry .em-drop-r {
+  animation: emoteTearSplash 0.55s ease-in infinite;
+}
+
+.emote-hurry .em-bell {
+  transform-origin: 32px 34px;
+  animation: emoteBellRing 0.14s linear infinite alternate;
+}
+.emote-hurry .em-clock-hand {
+  transform-origin: 32px 35px;
+  animation: emoteClockSpin 1.1s linear infinite;
+}
+.emote-hurry .em-wave {
+  transform-origin: 32px 14px;
+  animation: emotePulseWave 0.42s ease-out infinite;
+}
+
+.emote-cool .em-head {
+  transform-origin: 32px 34px;
+  animation: emoteCoolBob 0.7s ease-in-out infinite alternate;
+}
+.emote-cool .em-shine {
+  animation: emoteGlassShine 1.1s ease-in-out infinite;
+}
+.emote-cool .em-star {
+  transform-origin: 53px 17px;
+  animation: emoteStarTwinkle 0.65s ease-in-out infinite alternate;
+}
+
+.emote-tease .em-head {
+  transform-origin: 32px 32px;
+  animation: emoteTeaseTilt 0.42s ease-in-out infinite alternate;
+}
+.emote-tease .em-tongue {
+  transform-origin: 32px 42px;
+  animation: emoteTongueWag 0.26s ease-in-out infinite alternate;
+}
+
+.emote-angry .em-head {
+  transform-origin: 32px 35px;
+  animation: emoteAngryShake 0.12s linear infinite alternate;
+}
+.emote-angry .em-steam-1 {
+  transform-origin: 10px 20px;
+  animation: emoteSteamLeft 0.75s ease-out infinite;
+}
+.emote-angry .em-steam-2 {
+  transform-origin: 54px 20px;
+  animation: emoteSteamRight 0.75s ease-out infinite 0.2s;
+}
+
+.emote-shock .em-head {
+  transform-origin: 32px 33px;
+  animation: emoteShockJolt 0.45s ease-in-out infinite alternate;
+}
+.emote-shock .em-mouth {
+  transform-origin: 32px 45px;
+  animation: emoteMouthGasp 0.4s ease-in-out infinite alternate;
+}
+.emote-shock .em-sweat {
+  animation: emoteSweatSlide 0.85s ease-in infinite;
+}
+
+.emote-clap .em-hand-l {
+  transform-origin: 24px 48px;
+  animation: emoteClapLeft 0.28s ease-in-out infinite alternate;
+}
+.emote-clap .em-hand-r {
+  transform-origin: 40px 48px;
+  animation: emoteClapRight 0.28s ease-in-out infinite alternate;
+}
+.emote-clap .em-star {
+  transform-origin: 32px 14px;
+  animation: emoteStarTwinkle 0.35s ease-in-out infinite alternate;
+}
+
+@keyframes emoteLaughBounce {
+  from { transform: translateY(2px) rotate(-4deg); }
+  to { transform: translateY(-4px) rotate(4deg); }
+}
+@keyframes emoteMouthChuckle {
+  from { transform: scaleY(0.86); }
+  to { transform: scaleY(1.12); }
+}
+@keyframes emoteTearLeft {
+  0% { transform: translate(2px, -1px) scale(0.7); opacity: 0.95; }
+  100% { transform: translate(-5px, 5px) scale(1.15); opacity: 0.2; }
+}
+@keyframes emoteTearRight {
+  0% { transform: translate(-2px, -1px) scale(0.7); opacity: 0.95; }
+  100% { transform: translate(5px, 5px) scale(1.15); opacity: 0.2; }
+}
+@keyframes emoteCryQuiver {
+  from { transform: translateY(0) rotate(-2deg); }
+  to { transform: translateY(2px) rotate(2deg); }
+}
+@keyframes emoteTearStream {
+  from { transform: scaleY(0.88); opacity: 0.82; }
+  to { transform: scaleY(1.08); opacity: 1; }
+}
+@keyframes emoteTearSplash {
+  0% { transform: translateY(-4px) scale(0.7); opacity: 1; }
+  100% { transform: translateY(5px) scale(1.25); opacity: 0; }
+}
+@keyframes emoteBellRing {
+  from { transform: rotate(-11deg) scale(1.03); }
+  to { transform: rotate(11deg) scale(1.03); }
+}
+@keyframes emoteClockSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes emotePulseWave {
+  0% { opacity: 1; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.22); }
+}
+@keyframes emoteCoolBob {
+  from { transform: translateY(1px) rotate(-3deg); }
+  to { transform: translateY(-3px) rotate(3deg); }
+}
+@keyframes emoteGlassShine {
+  0%, 100% { opacity: 0.25; transform: translateX(-2px); }
+  50% { opacity: 1; transform: translateX(3px); }
+}
+@keyframes emoteStarTwinkle {
+  from { transform: scale(0.75) rotate(-12deg); opacity: 0.7; }
+  to { transform: scale(1.25) rotate(14deg); opacity: 1; }
+}
+@keyframes emoteTeaseTilt {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(7deg); }
+}
+@keyframes emoteTongueWag {
+  from { transform: rotate(-16deg) translateX(-2px); }
+  to { transform: rotate(16deg) translateX(2px); }
+}
+@keyframes emoteAngryShake {
+  from { transform: translate(-2.2px, 0.5px); }
+  to { transform: translate(2.2px, -0.5px); }
+}
+@keyframes emoteSteamLeft {
+  0% { transform: translate(3px, 3px) scale(0.5); opacity: 0.95; }
+  100% { transform: translate(-6px, -10px) scale(1.35); opacity: 0; }
+}
+@keyframes emoteSteamRight {
+  0% { transform: translate(-3px, 3px) scale(0.5); opacity: 0.95; }
+  100% { transform: translate(6px, -10px) scale(1.35); opacity: 0; }
+}
+@keyframes emoteShockJolt {
+  from { transform: scale(0.97); }
+  to { transform: scale(1.04) translateY(-2px); }
+}
+@keyframes emoteMouthGasp {
+  from { transform: scale(0.85); }
+  to { transform: scale(1.16); }
+}
+@keyframes emoteSweatSlide {
+  0% { transform: translateY(-3px); opacity: 1; }
+  100% { transform: translateY(10px); opacity: 0.15; }
+}
+@keyframes emoteClapLeft {
+  from { transform: translateX(-5px) rotate(-10deg); }
+  to { transform: translateX(3px) rotate(4deg); }
+}
+@keyframes emoteClapRight {
+  from { transform: translateX(5px) rotate(10deg); }
+  to { transform: translateX(-3px) rotate(-4deg); }
+}
+
 /* Chữ nổi hiệu ứng lớn giữa bàn ("ĐÔI HEO!", "TỨ QUÝ!", "CHẶT!", "TỚI!") */
 .center-callout-banner {
   position: absolute;

@@ -17,6 +17,7 @@
   let masterVolume = 0.85;
   let activeAudio = null;
   let currentSequenceToken = 0;
+  let expressiveDelayTimer = null;
 
   // Cache trạng thái file MP3: 'unknown' | 'available' | 'missing'
   const mp3Availability = new Map();
@@ -117,6 +118,10 @@
    */
   function stopAll() {
     currentSequenceToken++;
+    if (expressiveDelayTimer) {
+      global.clearTimeout(expressiveDelayTimer);
+      expressiveDelayTimer = null;
+    }
     if (activeAudio) {
       try {
         activeAudio.pause();
@@ -318,6 +323,68 @@
     });
   }
 
+  /**
+   * Đọc câu tán gẫu / biểu cảm với ngữ điệu cảm xúc thật (giữ nguyên dấu ?, !, ... để lên/xuống giọng tự nhiên)
+   * @param {string} expressiveText - Câu thoại giàu cảm xúc tiếng Việt
+   * @param {Object} baseVoiceProfile - { gender: 'male' | 'female' }
+   * @param {string} emotion - 'laugh' | 'cry' | 'hurry' | 'cool' | 'tease' | 'angry' | 'shock' | 'clap'
+   * @param {number} [leadInDelayMs=75] - Độ trễ nhỏ sau tiếng SFX icon để nghe rõ cả hiệu ứng lẫn giọng nói
+   */
+  function speakExpressive(expressiveText, baseVoiceProfile, emotion, leadInDelayMs) {
+    if (!voiceEnabled || masterVolume <= 0.01 || !expressiveText || !global.speechSynthesis) return;
+
+    stopAll();
+    const token = currentSequenceToken;
+    const delay = typeof leadInDelayMs === 'number' ? Math.max(0, leadInDelayMs) : 75;
+
+    const run = () => {
+      expressiveDelayTimer = null;
+      if (token !== currentSequenceToken || !voiceEnabled || !global.speechSynthesis) return;
+
+      if (cachedVoices.length === 0) {
+        refreshSpeechVoices();
+      }
+
+      const isFemale = Boolean(baseVoiceProfile && baseVoiceProfile.gender === 'female');
+      const prosodyTable = (TLMN.Constants && TLMN.Constants.EMOTION_PROSODY) || {};
+      const curve = prosodyTable[emotion] || {
+        malePitch: 1.0,
+        femalePitch: 1.26,
+        rate: 1.16
+      };
+
+      // Giữ nguyên dấu chấm than (!), chấm hỏi (?), dấu lửng (...) để bộ đọc giọng Việt nhấn nhá đúng cảm xúc!
+      const utter = new SpeechSynthesisUtterance(String(expressiveText));
+      utter.lang = 'vi-VN';
+      utter.volume = Math.min(1, masterVolume);
+
+      const chosenVoice = isFemale ? femaleViVoice : maleViVoice;
+      if (chosenVoice) {
+        utter.voice = chosenVoice;
+      } else if (anyViVoice) {
+        utter.voice = anyViVoice;
+      }
+
+      let pitch = isFemale ? curve.femalePitch : curve.malePitch;
+      if (maleViVoice && femaleViVoice && maleViVoice === femaleViVoice) {
+        pitch = isFemale ? Math.min(1.7, pitch + 0.1) : Math.max(0.62, pitch - 0.08);
+      }
+
+      utter.pitch = Math.max(0.6, Math.min(1.7, pitch));
+      utter.rate = Math.max(0.78, Math.min(1.42, Number(curve.rate) || 1.15));
+
+      try {
+        global.speechSynthesis.speak(utter);
+      } catch (_) {}
+    };
+
+    if (delay > 0) {
+      expressiveDelayTimer = global.setTimeout(run, delay);
+    } else {
+      run();
+    }
+  }
+
   // --- HỖ TRỢ LƯU TRỮ THU ÂM MICRO TRỰC TIẾP TRONG TRÌNH DUYỆT (INDEXEDDB) ---
   function initCustomVoiceDB() {
     if (!global.indexedDB) return;
@@ -402,6 +469,7 @@
     configure,
     stopAll,
     speakSequence,
+    speakExpressive,
     saveCustomClip,
     deleteCustomClip,
     hasCustomClip,

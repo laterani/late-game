@@ -15,6 +15,7 @@
   const POS_NAMES = ['bottom', 'right', 'top', 'left'];
   let bannerTimeout = null;
   const bubbleTimeouts = {};
+  const emoteTimeouts = {};
 
   function getLayer() {
     return document.getElementById('fx-layer');
@@ -243,7 +244,7 @@
   /**
    * Bong bóng thoại nhanh cạnh khung người chơi ("Đôi heo!", "Bỏ!", "Còn 1 lá!", câu chat)
    */
-  function showSpeechBubble(visualPos, text, variant) {
+  function showSpeechBubble(visualPos, text, variant, durationMs) {
     const posName = POS_NAMES[visualPos] || 'bottom';
     const slot = document.querySelector(`.seat-slot[data-pos="${posName}"]`);
     if (!slot) return;
@@ -258,9 +259,36 @@
     bubble.textContent = text;
     bubble.className = `speech-bubble visible ${variant ? 'bubble-' + variant : ''}`;
 
+    const stayMs = typeof durationMs === 'number' && durationMs > 0 ? durationMs : 1550;
     bubbleTimeouts[posName] = global.setTimeout(() => {
       bubble.classList.remove('visible');
-    }, 1550);
+    }, stayMs);
+  }
+
+  /**
+   * Hiển thị Sticker Icon động vui nhộn bật lên ngay trên khung người chơi
+   */
+  function showEmoteSticker(visualPos, svgMarkup) {
+    if (!svgMarkup) return;
+    const posName = POS_NAMES[visualPos] || 'bottom';
+    const slot = document.querySelector(`.seat-slot[data-pos="${posName}"]`);
+    if (!slot) return;
+
+    const stage = slot.querySelector('.seat-emote-stage');
+    if (!stage) return;
+
+    if (emoteTimeouts[posName]) {
+      global.clearTimeout(emoteTimeouts[posName]);
+    }
+
+    stage.classList.remove('is-active');
+    stage.innerHTML = svgMarkup;
+    void stage.offsetWidth; // Reflow để kích hoạt lại hiệu ứng bật nảy mỗi lần bấm
+    stage.classList.add('is-active');
+
+    emoteTimeouts[posName] = global.setTimeout(() => {
+      stage.classList.remove('is-active');
+    }, 2350);
   }
 
   /**
@@ -307,6 +335,7 @@
     animatePlayToCenter,
     showCenterBanner,
     showSpeechBubble,
+    showEmoteSticker,
     spawnVictoryConfetti
   };
 })(window);

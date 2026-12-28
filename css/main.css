@@ -419,25 +419,73 @@ html.force-landscape-rotate .app-shell {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  width: 205px;
-  background: linear-gradient(180deg, #361c0b, #1d0e04);
+  width: 228px;
+  background: linear-gradient(180deg, #3a1e0c, #1c0d04);
   border: 1.5px solid var(--gold-main);
-  border-radius: 10px;
-  padding: 6px;
+  border-radius: 11px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.82);
+}
+
+.quick-emote-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 224, 125, 0.22);
+}
+
+.quick-emote-btn {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 234, 167, 0.16), rgba(0, 0, 0, 0.28));
+  border: 1px solid rgba(255, 224, 125, 0.28);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.3), border-color 0.12s ease, background 0.12s ease;
+}
+
+.quick-emote-btn:hover {
+  transform: scale(1.13);
+  border-color: var(--gold-bright);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 224, 125, 0.34), rgba(50, 26, 8, 0.6));
+}
+
+.quick-emote-btn:active {
+  transform: scale(0.95);
+}
+
+.quick-emote-btn .emote-svg {
+  width: 36px;
+  height: 36px;
+  display: block;
+  overflow: visible;
+}
+
+.quick-phrase-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75);
 }
 
 .quick-chat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   text-align: left;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 224, 125, 0.2);
   color: #fff6df;
   border-radius: 6px;
-  padding: 6px 9px;
+  padding: 5px 8px;
   font-size: 12px;
+  font-weight: 700;
   font-family: inherit;
   cursor: pointer;
 }
@@ -445,6 +493,22 @@ html.force-landscape-rotate .app-shell {
 .quick-chat-item:hover {
   background: rgba(216, 166, 58, 0.28);
   border-color: var(--gold-bright);
+}
+
+html.is-compact-stage .quick-chat-menu {
+  width: 204px;
+  padding: 5px;
+  gap: 4px;
+}
+
+html.is-compact-stage .quick-emote-btn .emote-svg {
+  width: 28px;
+  height: 28px;
+}
+
+html.is-compact-stage .quick-chat-item {
+  padding: 3px 6px;
+  font-size: 10.5px;
 }
 
 /* ================= 4 VỊ TRÍ NGƯỜI CHƠI (DƯỚI - PHẢI - TRÊN - TRÁI) ================= */

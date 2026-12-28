@@ -655,7 +655,7 @@
     }
     if (msg.type === 'QUICK_CHAT') {
       if (typeof handlers.onChatReceived === 'function') {
-        handlers.onChatReceived(msg.seat, msg.text);
+        handlers.onChatReceived(msg.seat, msg.chatPayload || { text: msg.text });
       }
     }
   }
@@ -689,12 +689,15 @@
     }
   }
 
-  function broadcastChatFromHost(seat, text) {
+  function broadcastChatFromHost(seat, chatPayload) {
     if (mode !== 'host') return;
+    const normalized =
+      typeof chatPayload === 'string' ? { text: chatPayload } : Object.assign({}, chatPayload);
     broadcastFromHost({
       type: 'QUICK_CHAT',
       seat,
-      text
+      text: normalized.text || '',
+      chatPayload: normalized
     });
   }
 

@@ -13,6 +13,9 @@
     BOT_BACKUP_NAMES,
     BOT_DELAY_MS,
     QUICK_CHATS,
+    QUICK_EMOTES,
+    QUICK_CHAT_ITEMS,
+    EMOTION_PROSODY,
     RANK_2_INDEX,
     normalizeNameKey,
     makeUniqueName,
@@ -373,23 +376,51 @@
       });
     }
 
-    // Tạo menu Chat Nhanh
+    // Tạo menu Tán Gẫu Nhanh: Lưới 8 Icon động vui nhộn + 6 câu thoại giàu ngữ điệu
     const chatMenu = document.getElementById('quick-chat-menu');
     const chatDetails = document.getElementById('quick-chat-details');
     if (chatMenu) {
       chatMenu.innerHTML = '';
-      QUICK_CHATS.forEach((phrase) => {
+
+      const emoteGrid = document.createElement('div');
+      emoteGrid.className = 'quick-emote-grid';
+      (QUICK_EMOTES || []).forEach((emote) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quick-emote-btn';
+        btn.title = emote.title;
+        btn.setAttribute('aria-label', emote.title);
+        btn.innerHTML = emote.svg;
+        btn.addEventListener('click', () => {
+          if (chatDetails) chatDetails.open = false;
+          sendQuickChat({ itemId: emote.id, emoteId: emote.emoteId, text: emote.bubbleText });
+        });
+        emoteGrid.appendChild(btn);
+      });
+      chatMenu.appendChild(emoteGrid);
+
+      const phraseList = document.createElement('div');
+      phraseList.className = 'quick-phrase-list';
+      (QUICK_CHAT_ITEMS || []).forEach((chatItem) => {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'quick-chat-item';
-        item.textContent = phrase;
+        item.innerHTML = `<span>${chatItem.icon}</span><span>${chatItem.text}</span>`;
         item.addEventListener('click', () => {
           if (chatDetails) chatDetails.open = false;
-          sendQuickChat(phrase);
+          sendQuickChat({ itemId: chatItem.id, emoteId: chatItem.emoteId, text: chatItem.text });
         });
-        chatMenu.appendChild(item);
+        phraseList.appendChild(item);
       });
+      chatMenu.appendChild(phraseList);
     }
+
+    // Tự đóng khung Chat khi bấm ra ngoài
+    document.addEventListener('pointerdown', (e) => {
+      if (chatDetails && chatDetails.open && !chatDetails.contains(e.target)) {
+        chatDetails.open = false;
+      }
+    });
 
     // Lưu cài đặt tự động
     const settingsForm = document.getElementById('settings-form');
@@ -788,11 +819,11 @@
       onGuestAction: (guestSeat, msg) => {
         if (TLMN.Multiplayer.getState().mode !== 'host') return;
         if (state.waitingFriendsBySeat[guestSeat]) {
-          // Người đang chờ ván sau vẫn có thể chat nhanh!
-          if (msg.action === 'CHAT' && msg.text) {
-            const cleanText = String(msg.text).slice(0, 48);
-            showChatBubbleOnSeat(guestSeat, cleanText);
-            TLMN.Multiplayer.broadcastChatFromHost(guestSeat, cleanText);
+          // Người đang chờ ván sau vẫn có thể gửi icon động & chat nhanh!
+          if (msg.action === 'CHAT' && (msg.text || msg.itemId || msg.emoteId)) {
+            const chatPayload = sanitizeIncomingChatPayload(msg);
+            showChatBubbleOnSeat(guestSeat, chatPayload);
+            TLMN.Multiplayer.broadcastChatFromHost(guestSeat, chatPayload);
           }
           return;
         }
@@ -805,10 +836,10 @@
         } else if (msg.action === 'REQUEST_NEW_ROUND' && state.phase === 'FINISHED') {
           clearAutoNextCountdown();
           startNewRound(false);
-        } else if (msg.action === 'CHAT' && msg.text) {
-          const cleanText = String(msg.text).slice(0, 48);
-          showChatBubbleOnSeat(guestSeat, cleanText);
-          TLMN.Multiplayer.broadcastChatFromHost(guestSeat, cleanText);
+        } else if (msg.action === 'CHAT' && (msg.text || msg.itemId || msg.emoteId)) {
+          const chatPayload = sanitizeIncomingChatPayload(msg);
+          showChatBubbleOnSeat(guestSeat, chatPayload);
+          TLMN.Multiplayer.broadcastChatFromHost(guestSeat, chatPayload);
         }
       },
       onSnapshotReceived: (snapshot) => {
@@ -824,29 +855,115 @@
         refreshMultiplayerDialogUI();
         refreshAllUI();
       },
-      onChatReceived: (seat, text) => {
-        showChatBubbleOnSeat(seat, text);
+      onChatReceived: (seat, chatPayload) => {
+        const mp = TLMN.Multiplayer.getState();
+        // Tránh phát lặp lại lần 2 cho chính người khách vừa bấm gửi
+        if (mp.mode === 'guest' && seat === mp.mySeat) return;
+        showChatBubbleOnSeat(seat, chatPayload);
       }
     });
   }
 
-  function sendQuickChat(phrase) {
+  function sanitizeIncomingChatPayload(raw) {
+    if (typeof raw === 'string') {
+      return { itemId: '', emoteId: '', text: raw.slice(0, 48) };
+    }
+    return {
+      itemId: String((raw && raw.itemId) || '').slice(0, 32),
+      emoteId: String((raw && raw.emoteId) || '').slice(0, 24),
+      text: String((raw && raw.text) || '').slice(0, 48)
+    };
+  }
+
+  function resolveExpressiveChatSpec(payload) {
+    const clean = sanitizeIncomingChatPayload(payload);
+    const byEmoteId = (QUICK_EMOTES || []).find((e) => e.id === clean.itemId);
+    if (byEmoteId) {
+      return {
+        emoteId: byEmoteId.emoteId,
+        svg: byEmoteId.svg,
+        bubbleText: byEmoteId.bubbleText,
+        spokenText: byEmoteId.spokenText,
+        emotion: byEmoteId.emotion
+      };
+    }
+
+    const byChatId = (QUICK_CHAT_ITEMS || []).find(
+      (c) => c.id === clean.itemId || (clean.text && c.text === clean.text)
+    );
+    if (byChatId) {
+      const linkedEmote = (QUICK_EMOTES || []).find((e) => e.emoteId === byChatId.emoteId);
+      return {
+        emoteId: byChatId.emoteId,
+        svg: linkedEmote ? linkedEmote.svg : '',
+        bubbleText: byChatId.text,
+        spokenText: byChatId.spokenText,
+        emotion: byChatId.emotion
+      };
+    }
+
+    const fallbackEmote = (QUICK_EMOTES || []).find((e) => e.emoteId === clean.emoteId);
+    return {
+      emoteId: fallbackEmote ? fallbackEmote.emoteId : 'clap',
+      svg: fallbackEmote ? fallbackEmote.svg : '',
+      bubbleText: clean.text || (fallbackEmote ? fallbackEmote.bubbleText : ''),
+      spokenText: clean.text || (fallbackEmote ? fallbackEmote.spokenText : ''),
+      emotion: fallbackEmote ? fallbackEmote.emotion : 'clap'
+    };
+  }
+
+  function getSeatVoiceProfile(seat) {
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest' && guestViewSnapshot && guestViewSnapshot.seats && guestViewSnapshot.seats[seat]) {
+      return guestViewSnapshot.seats[seat].voiceProfile || { gender: 'male' };
+    }
+    if (state.waitingFriendsBySeat && state.waitingFriendsBySeat[seat]) {
+      return { gender: state.waitingFriendsBySeat[seat].gender === 'female' ? 'female' : 'male' };
+    }
+    if (state.seats && state.seats[seat] && state.seats[seat].voiceProfile) {
+      return state.seats[seat].voiceProfile;
+    }
+    return { gender: settings && settings.playerVoiceGender === 'female' ? 'female' : 'male' };
+  }
+
+  function sendQuickChat(payload) {
+    const clean = sanitizeIncomingChatPayload(payload);
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest') {
-      TLMN.Multiplayer.sendToHost({ type: 'PLAYER_ACTION', action: 'CHAT', text: phrase });
-      showChatBubbleOnSeat(mp.mySeat, phrase);
+      TLMN.Multiplayer.sendToHost({
+        type: 'PLAYER_ACTION',
+        action: 'CHAT',
+        itemId: clean.itemId,
+        emoteId: clean.emoteId,
+        text: clean.text
+      });
+      showChatBubbleOnSeat(mp.mySeat, clean);
     } else {
-      showChatBubbleOnSeat(0, phrase);
+      showChatBubbleOnSeat(0, clean);
       if (mp.mode === 'host') {
-        TLMN.Multiplayer.broadcastChatFromHost(0, phrase);
+        TLMN.Multiplayer.broadcastChatFromHost(0, clean);
       }
     }
   }
 
-  function showChatBubbleOnSeat(seat, text) {
+  function showChatBubbleOnSeat(seat, payload) {
     const mySeat = getMySeatIndex();
     const vPos = TLMN.UI.seatToVisualPos(seat, mySeat);
-    TLMN.Effects.showSpeechBubble(vPos, text, '');
+    const spec = resolveExpressiveChatSpec(payload);
+    const prosodyCfg = (EMOTION_PROSODY && EMOTION_PROSODY[spec.emotion]) || {};
+
+    if (spec.svg && TLMN.Effects.showEmoteSticker) {
+      TLMN.Effects.showEmoteSticker(vPos, spec.svg);
+    }
+    if (spec.bubbleText) {
+      TLMN.Effects.showSpeechBubble(vPos, spec.bubbleText, prosodyCfg.bubbleVariant || '', 2250);
+    }
+    if (TLMN.Audio && typeof TLMN.Audio.playEmoteSfx === 'function') {
+      TLMN.Audio.playEmoteSfx(spec.emoteId);
+    }
+    if (spec.spokenText && TLMN.Voice && typeof TLMN.Voice.speakExpressive === 'function') {
+      TLMN.Voice.speakExpressive(spec.spokenText, getSeatVoiceProfile(seat), spec.emotion, 75);
+    }
   }
 
   function getMySeatIndex() {

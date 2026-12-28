@@ -12,9 +12,10 @@ require('../assets/voices/voice-manifest.js');
 require('../js/rules.js');
 require('../js/bot.js');
 require('../js/voice.js');
+require('../js/audio.js');
 require('../js/caro.js');
 
-const { Rules, Bot, Voice, VoiceManifest, Constants, Caro } = global.TLMN;
+const { Rules, Bot, Voice, Audio, VoiceManifest, Constants, Caro } = global.TLMN;
 const { COMBO_TYPES } = Constants;
 
 function card(code) {
@@ -328,6 +329,21 @@ assert(
 // Không có bài đỡ -> trả về null để tự Bỏ lượt
 const noMoveHand = cards('4S 6C 9D KH');
 assert.strictEqual(Rules.findSmallestValidMove(noMoveHand, Rules.analyzeCombo(cards('AS')), {}), null);
+
+console.log('9c. Kiểm tra 8 Icon động vui nhộn, âm thanh SFX biểu cảm & ngữ điệu giọng đọc Tán gẫu nhanh...');
+assert.strictEqual(Constants.QUICK_EMOTES.length, 8);
+assert.strictEqual(Constants.QUICK_CHAT_ITEMS.length, 6);
+assert.strictEqual(typeof Audio.playEmoteSfx, 'function');
+assert.strictEqual(typeof Voice.speakExpressive, 'function');
+for (const em of Constants.QUICK_EMOTES) {
+  assert(em.svg && em.svg.startsWith('<svg') && !/\bid="/.test(em.svg), 'SVG icon động không hợp lệ hoặc chứa trùng ID: ' + em.id);
+  assert(Constants.EMOTION_PROSODY[em.emotion], 'Thiếu cấu hình ngữ điệu cho cảm xúc: ' + em.emotion);
+  assert(em.spokenText && em.spokenText.length > 3, 'Thiếu câu thoại biểu cảm cho: ' + em.id);
+}
+for (const ci of Constants.QUICK_CHAT_ITEMS) {
+  assert(Constants.EMOTION_PROSODY[ci.emotion], 'Thiếu cấu hình ngữ điệu cho câu chat: ' + ci.id);
+  assert(Constants.QUICK_EMOTES.some((e) => e.emoteId === ci.emoteId), 'Thiếu icon động liên kết cho câu chat: ' + ci.id);
+}
 
 console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');

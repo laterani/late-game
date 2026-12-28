@@ -242,10 +242,231 @@
     }
   }
 
+  /**
+   * Tạo xung tiếng ồn trắng ngắn (dùng cho tiếng vỗ tay & tiếng xì khói hoạt hình)
+   */
+  function playNoiseBurst(ctx, startTime, duration, filterType, filterFreq, peakGain) {
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, startTime);
+    filter.Q.setValueAtTime(1.4, startTime);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(peakGain, startTime);
+    g.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(ctx.destination);
+    src.start(startTime);
+    src.stop(startTime + duration + 0.01);
+  }
+
+  /**
+   * Phát hiệu ứng âm thanh biểu cảm vui nhộn riêng cho từng Icon động / Tán gẫu nhanh
+   */
+  function playEmoteSfx(emoteId) {
+    if (!sfxEnabled || masterVolume <= 0.01) return;
+    const ctx = ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const vol = Math.min(1, masterVolume * 0.42);
+
+    if (emoteId === 'laugh') {
+      // Tiếng cười nảy tưng tưng vui nhộn ("ha-ha-ha-ha-ha!")
+      const notes = [523.25, 659.25, 587.33, 783.99, 880.0];
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.075;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq * 0.86, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.035);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.92, t + 0.068);
+        g.gain.setValueAtTime(vol * 0.85, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.072);
+      });
+    } else if (emoteId === 'cry') {
+      // Tiếng khóc "wah-wah-waaaah" trượt giọng xuống kèm rung vibrato hài hước
+      const steps = [
+        { f1: 440, f2: 392, dur: 0.14, delay: 0 },
+        { f1: 392, f2: 349.23, dur: 0.14, delay: 0.15 },
+        { f1: 349.23, f2: 233.08, dur: 0.38, delay: 0.3 }
+      ];
+      steps.forEach((st) => {
+        const t = now + st.delay;
+        const osc = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        const g = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(st.f1, t);
+        osc.frequency.exponentialRampToValueAtTime(st.f2, t + st.dur);
+
+        lfo.frequency.setValueAtTime(7.5, t);
+        lfoGain.gain.setValueAtTime(10, t);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        g.gain.setValueAtTime(vol * 0.45, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + st.dur);
+
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        lfo.start(t);
+        osc.stop(t + st.dur + 0.01);
+        lfo.stop(t + st.dur + 0.01);
+      });
+    } else if (emoteId === 'hurry') {
+      // Tiếng gõ chuông bàn giục giã "keng-keng-keng-keng!"
+      for (let i = 0; i < 4; i++) {
+        const t = now + i * 0.082;
+        [1760, 2637].forEach((freq, hIdx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(vol * (hIdx === 0 ? 0.72 : 0.36), t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.08);
+        });
+      }
+    } else if (emoteId === 'cool') {
+      // Hợp âm ngầu + tiếng lấp lánh kính đen "bling!"
+      [329.63, 415.3, 493.88, 659.25].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(vol * 0.38, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.29);
+      });
+      const ping = ctx.createOscillator();
+      const pg = ctx.createGain();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(1975.5, now + 0.12);
+      ping.frequency.exponentialRampToValueAtTime(2637, now + 0.28);
+      pg.gain.setValueAtTime(vol * 0.65, now + 0.12);
+      pg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      ping.connect(pg);
+      pg.connect(ctx.destination);
+      ping.start(now + 0.12);
+      ping.stop(now + 0.33);
+    } else if (emoteId === 'tease') {
+      // Tiếng lò xo "lêu lêu" trêu chọc ("nyah-nyah boing!")
+      const seq = [587.33, 493.88, 659.25, 493.88];
+      seq.forEach((f, idx) => {
+        const t = now + idx * 0.07;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(vol * 0.72, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.068);
+      });
+      const boing = ctx.createOscillator();
+      const bg = ctx.createGain();
+      boing.type = 'sine';
+      boing.frequency.setValueAtTime(240, now + 0.27);
+      boing.frequency.exponentialRampToValueAtTime(660, now + 0.43);
+      bg.gain.setValueAtTime(vol * 0.75, now + 0.27);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      boing.connect(bg);
+      bg.connect(ctx.destination);
+      boing.start(now + 0.27);
+      boing.stop(now + 0.46);
+    } else if (emoteId === 'angry') {
+      // Tiếng hầm hừ trầm + tiếng xì khói ấm nước sôi
+      const growl = ctx.createOscillator();
+      const gg = ctx.createGain();
+      growl.type = 'sawtooth';
+      growl.frequency.setValueAtTime(145, now);
+      growl.frequency.linearRampToValueAtTime(92, now + 0.26);
+      gg.gain.setValueAtTime(vol * 0.65, now);
+      gg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      growl.connect(gg);
+      gg.connect(ctx.destination);
+      growl.start(now);
+      growl.stop(now + 0.29);
+      playNoiseBurst(ctx, now + 0.08, 0.22, 'highpass', 1800, vol * 0.55);
+    } else if (emoteId === 'shock') {
+      // Tiếng giật mình "whooop-ĐÙNG!"
+      const gasp = ctx.createOscillator();
+      const gg = ctx.createGain();
+      gasp.type = 'sine';
+      gasp.frequency.setValueAtTime(260, now);
+      gasp.frequency.exponentialRampToValueAtTime(1180, now + 0.13);
+      gg.gain.setValueAtTime(vol * 0.75, now);
+      gg.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      gasp.connect(gg);
+      gg.connect(ctx.destination);
+      gasp.start(now);
+      gasp.stop(now + 0.16);
+
+      [196, 277.18].forEach((f) => {
+        const hit = ctx.createOscillator();
+        const hg = ctx.createGain();
+        hit.type = 'triangle';
+        hit.frequency.setValueAtTime(f, now + 0.14);
+        hg.gain.setValueAtTime(vol * 0.65, now + 0.14);
+        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        hit.connect(hg);
+        hg.connect(ctx.destination);
+        hit.start(now + 0.14);
+        hit.stop(now + 0.35);
+      });
+    } else {
+      // 'clap': 3 nhịp vỗ tay giòn giã + hợp âm reo vui
+      [0, 0.095, 0.19].forEach((offset) => {
+        playNoiseBurst(ctx, now + offset, 0.065, 'bandpass', 1350, vol * 0.9);
+      });
+      [523.25, 659.25, 783.99].forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + 0.12 + idx * 0.05);
+        g.gain.setValueAtTime(vol * 0.5, now + 0.12 + idx * 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + 0.12 + idx * 0.05);
+        osc.stop(now + 0.37);
+      });
+    }
+  }
+
   TLMN.Audio = {
     configure,
     unlock,
     play,
+    playEmoteSfx,
     startBgm,
     stopBgm
   };
