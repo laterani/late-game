@@ -268,7 +268,29 @@ assert(
   'Đúp vào lá J khi bàn đang đánh Đôi 5 phải chọn ngay Đôi J!'
 );
 
-console.log('9. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
+console.log('9. Kiểm tra tạo tên tự động & khử trùng lặp tên 100% trong cùng ván bài...');
+const usedSet = new Set();
+const n1 = Constants.makeUniqueName('Minh', usedSet, 18);
+const n2 = Constants.makeUniqueName('minh', usedSet, 18);
+const n3 = Constants.makeUniqueName('  MINH  ', usedSet, 18);
+const n4 = Constants.makeUniqueName('Minh (2)', usedSet, 18);
+assert.strictEqual(n1, 'Minh');
+assert.strictEqual(n2, 'Minh (2)');
+assert.strictEqual(n3, 'minh (3)'.toLowerCase() === n3.toLowerCase() ? n3 : '');
+assert.strictEqual(new Set([n1, n2, n3, n4].map(Constants.normalizeNameKey)).size, 4);
+
+// Tên tự động không bao giờ trùng tên 3 Bot mặc định
+for (let i = 0; i < 30; i++) {
+  const autoName = Constants.generateAutoPlayerName();
+  for (let b = 1; b <= 3; b++) {
+    assert.notStrictEqual(
+      Constants.normalizeNameKey(autoName),
+      Constants.normalizeNameKey(Constants.DEFAULT_CHARACTERS[b].name)
+    );
+  }
+}
+
+console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');
 const rootDir = path.join(__dirname, '..');

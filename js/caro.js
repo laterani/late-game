@@ -1061,7 +1061,9 @@
 
     if (msg.type === 'GUEST_HELLO' && onl.isHost) {
       onl.connected = true;
-      onl.players.O = String(msg.guestName || 'Bạn Bè').slice(0, 18);
+      const rawGuest = String(msg.guestName || 'Bạn Bè').trim().slice(0, 18) || 'Bạn Bè';
+      const usedCaroNames = new Set([TLMN.Constants.normalizeNameKey(onl.players.X)]);
+      onl.players.O = TLMN.Constants.makeUniqueName(rawGuest, usedCaroNames, 18);
       if (TLMN.UI && TLMN.UI.showToast) {
         TLMN.UI.showToast(`${onl.players.O} đã kết nối vào phòng Caro!`, 'info');
       }
@@ -1266,9 +1268,13 @@
     if (state.playMode === 'online') {
       return state.online.players[sym] || `Người chơi ${sym}`;
     }
-    const saved = TLMN.Storage ? TLMN.Storage.loadSettings() : { playerName: 'Đại Hiệp' };
+    const saved = TLMN.Storage ? TLMN.Storage.loadSettings() : { playerName: 'Kỳ Thủ' };
     if (state.playMode === 'bot') {
-      return sym === 'X' ? saved.playerName || 'Bạn' : 'Máy (Kỳ Thủ)';
+      const humanName = saved.playerName || 'Bạn';
+      if (sym === 'X') return humanName;
+      return TLMN.Constants.normalizeNameKey(humanName) === TLMN.Constants.normalizeNameKey('Máy (Kỳ Thủ)')
+        ? 'Máy Caro'
+        : 'Máy (Kỳ Thủ)';
     }
     return sym === 'X' ? 'Người chơi X' : 'Người chơi O';
   }

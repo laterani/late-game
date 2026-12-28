@@ -87,6 +87,91 @@
     }
   ];
 
+  // Danh sách tên Bot dự phòng tự động thay thế nếu người chơi đặt tên trùng với 1 trong 3 Bot mặc định
+  const BOT_BACKUP_NAMES = [
+    'Cô Ba Trà Vinh',
+    'Anh Sáu Bạc Liêu',
+    'Chú Bảy Cần Thơ',
+    'Út Nhỏ Mỹ Tho',
+    'Ông Năm Gia Định'
+  ];
+
+  // Tiền tố tạo tên ngẫu nhiên cho người chơi mới chưa đặt tên riêng
+  const AUTO_NICKNAME_PREFIXES = [
+    'Đại Hiệp',
+    'Cao Thủ',
+    'Hào Kiệt',
+    'Lãng Tử',
+    'Kỳ Thủ',
+    'Công Tử'
+  ];
+
+  function normalizeNameKey(name) {
+    return String(name || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  }
+
+  /**
+   * Đảm bảo tên không bao giờ bị trùng lặp trong cùng 1 bàn chơi.
+   * Nếu `desiredName` đã tồn tại trong `usedKeysSet`, tự động gắn hậu tố (2), (3), (4)... và ghi nhận vào `usedKeysSet`.
+   */
+  function makeUniqueName(desiredName, usedKeysSet, maxLen) {
+    const limit = maxLen || 18;
+    const used = usedKeysSet || new Set();
+    let base = String(desiredName || 'Người Chơi')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, limit);
+    if (!base) base = 'Người Chơi';
+
+    const baseKey = normalizeNameKey(base);
+    if (!used.has(baseKey)) {
+      used.add(baseKey);
+      return base;
+    }
+
+    // Nếu tên đã có dạng "Tên (2)" sẵn thì tách gốc để đánh số tiếp gọn gàng
+    const strippedBase = base.replace(/\s*\(\d+\)$/, '').trim() || base;
+
+    for (let suffixNum = 2; suffixNum <= 99; suffixNum++) {
+      const suffix = ` (${suffixNum})`;
+      const trimmedRoot = strippedBase.slice(0, Math.max(1, limit - suffix.length)).trim();
+      const candidate = `${trimmedRoot}${suffix}`;
+      const key = normalizeNameKey(candidate);
+      if (!used.has(key)) {
+        used.add(key);
+        return candidate;
+      }
+    }
+
+    const fallback = `${strippedBase.slice(0, Math.max(1, limit - 4))}_${Math.floor(10 + Math.random() * 89)}`;
+    used.add(normalizeNameKey(fallback));
+    return fallback;
+  }
+
+  /**
+   * Sinh tên tự động không trùng với các tên Bot mặc định hay danh sách loại trừ
+   */
+  function generateAutoPlayerName(excludeNames) {
+    const used = new Set(
+      DEFAULT_CHARACTERS.slice(1)
+        .map((c) => normalizeNameKey(c.name))
+        .concat((excludeNames || []).map(normalizeNameKey))
+    );
+
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const prefix = AUTO_NICKNAME_PREFIXES[Math.floor(Math.random() * AUTO_NICKNAME_PREFIXES.length)];
+      const tag = 10 + Math.floor(Math.random() * 90);
+      const candidate = `${prefix} ${tag}`;
+      if (!used.has(normalizeNameKey(candidate))) {
+        return candidate;
+      }
+    }
+    return makeUniqueName('Đại Hiệp', used, 18);
+  }
+
   // Câu chat nhanh kiểu cổng game bài Việt 2010–2016
   const QUICK_CHATS = [
     'Đánh lẹ bạn ơi!',
@@ -98,7 +183,8 @@
   ];
 
   const DEFAULT_SETTINGS = {
-    playerName: 'Đại Hiệp',
+    playerName: '',
+    isCustomName: false,
     voiceEnabled: true,
     sfxEnabled: true,
     bgmEnabled: false,
@@ -126,9 +212,14 @@
     COMBO_TYPES,
     COMBO_LABELS,
     DEFAULT_CHARACTERS,
+    BOT_BACKUP_NAMES,
+    AUTO_NICKNAME_PREFIXES,
     QUICK_CHATS,
     DEFAULT_SETTINGS,
     BOT_DELAY_MS,
+    normalizeNameKey,
+    makeUniqueName,
+    generateAutoPlayerName,
     RANK_2_INDEX: 12,
     RANK_A_INDEX: 11,
     RANK_3_INDEX: 0,

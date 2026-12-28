@@ -34,6 +34,7 @@
   const MAX_RECONNECT_ATTEMPTS = 5;
   let intentionalLeave = false;
   let lastGuestProfile = null;
+  let hostDisplayName = 'Chủ Bàn';
   let lastHostPongAt = 0;
 
   // Callbacks kết nối với Game & UI
@@ -151,6 +152,7 @@
     cleanupConnections();
     intentionalLeave = false;
     reconnectAttempts = 0;
+    hostDisplayName = String((hostProfile && hostProfile.name) || 'Chủ Bàn').trim().slice(0, 18) || 'Chủ Bàn';
     mode = 'host';
     mySeat = 0;
     roomCode = generateRoomCode();
@@ -406,11 +408,12 @@
     setConnectionState('connected');
     startGuestHeartbeat(cleanCode);
 
+    const assignedLabel = msg.assignedName ? ` với tên "${msg.assignedName}"` : '';
     if (wasRetry || msg.isReconnect) {
-      emitStatus(`Đã kết nối lại vào bàn #${cleanCode} (Ghế số ${mySeat + 1})!`, false, true);
+      emitStatus(`Đã kết nối lại vào bàn #${cleanCode}${assignedLabel} (Ghế số ${mySeat + 1})!`, false, true);
     } else {
       emitStatus(
-        `Đã vào bàn #${cleanCode}${isInternet ? ' qua Internet' : ''} (Ghế số ${mySeat + 1})!`,
+        `Đã vào bàn #${cleanCode}${isInternet ? ' qua Internet' : ''}${assignedLabel} (Ghế số ${mySeat + 1})!`,
         false,
         true
       );
@@ -523,9 +526,22 @@
 
       disconnectedSeatMemory.delete(msg.clientId);
 
+      // Thu thập toàn bộ tên người chơi đang có trong bàn (Chủ bàn + các khách khác) để chống trùng tên 100%
+      const usedHumanNames = new Set([TLMN.Constants.normalizeNameKey(hostDisplayName)]);
+      for (const [cid, info] of guestConns.entries()) {
+        if (cid !== msg.clientId && info.profile && info.profile.name) {
+          usedHumanNames.add(TLMN.Constants.normalizeNameKey(info.profile.name));
+        }
+      }
+
+      const requestedName =
+        String((msg.profile && msg.profile.name) || `Bạn Bè ${assignedSeat}`).trim().slice(0, 18) ||
+        `Bạn Bè ${assignedSeat}`;
+      const uniqueGuestName = TLMN.Constants.makeUniqueName(requestedName, usedHumanNames, 18);
+
       const cleanProfile = {
         clientId: msg.clientId,
-        name: String((msg.profile && msg.profile.name) || `Bạn Bè ${assignedSeat}`).trim().slice(0, 18),
+        name: uniqueGuestName,
         gender: msg.profile && msg.profile.gender === 'female' ? 'female' : 'male'
       };
 
@@ -543,6 +559,7 @@
         targetClientId: msg.clientId,
         type: 'JOIN_ACCEPTED',
         assignedSeat,
+        assignedName: uniqueGuestName,
         roomCode,
         isReconnect
       });
@@ -740,11 +757,16 @@
     };
   }
 
+  function updateHostName(newHostName) {
+    hostDisplayName = String(newHostName || 'Chủ Bàn').trim().slice(0, 18) || 'Chủ Bàn';
+  }
+
   TLMN.Multiplayer = {
     setHandlers,
     createRoom,
     joinRoom,
     leaveRoom,
+    updateHostName,
     syncStateFromHost,
     broadcastChatFromHost,
     sendToHost,

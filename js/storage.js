@@ -59,7 +59,16 @@
       }
       merged.caroHighlightLast =
         typeof merged.caroHighlightLast === 'boolean' ? merged.caroHighlightLast : true;
-      merged.playerName = String(merged.playerName || 'Đại Hiệp').trim().slice(0, 18) || 'Đại Hiệp';
+
+      const cleanedName = String(merged.playerName || '').trim().replace(/\s+/g, ' ').slice(0, 18);
+      if (!cleanedName || (!merged.isCustomName && cleanedName === 'Đại Hiệp')) {
+        merged.playerName = TLMN.Constants.generateAutoPlayerName();
+        merged.isCustomName = false;
+        saveSettings(merged);
+      } else {
+        merged.playerName = cleanedName;
+        merged.isCustomName = Boolean(merged.isCustomName);
+      }
       return merged;
     } catch (_) {
       return Object.assign({}, defaults);

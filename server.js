@@ -96,9 +96,19 @@ class CaroGameRoom {
 
     const usedSymbols = new Set(this.players.map((p) => p.symbol));
     const playerSymbol = usedSymbols.has('X') ? 'O' : 'X';
+    const usedNames = new Set(
+      this.players.map((p) => p.name.trim().replace(/\s+/g, ' ').toLowerCase())
+    );
+
+    let cleanName = String(playerName || 'Kỳ Thủ').trim().replace(/\s+/g, ' ').slice(0, 20) || 'Kỳ Thủ';
+    if (usedNames.has(cleanName.toLowerCase())) {
+      const root = cleanName.replace(/\s*\(\d+\)$/, '').trim().slice(0, 16) || cleanName.slice(0, 16);
+      cleanName = `${root} (2)`;
+    }
+
     const player = {
       id: socket.id,
-      name: String(playerName || 'Kỳ Thủ').trim().slice(0, 20),
+      name: cleanName,
       symbol: playerSymbol,
       socket
     };

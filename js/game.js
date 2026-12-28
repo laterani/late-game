@@ -7,7 +7,17 @@
   'use strict';
 
   const TLMN = (global.TLMN = global.TLMN || {});
-  const { COMBO_TYPES, DEFAULT_CHARACTERS, BOT_DELAY_MS, QUICK_CHATS, RANK_2_INDEX } = TLMN.Constants;
+  const {
+    COMBO_TYPES,
+    DEFAULT_CHARACTERS,
+    BOT_BACKUP_NAMES,
+    BOT_DELAY_MS,
+    QUICK_CHATS,
+    RANK_2_INDEX,
+    normalizeNameKey,
+    makeUniqueName,
+    generateAutoPlayerName
+  } = TLMN.Constants;
 
   let settings = null;
   let stats = null;
@@ -164,11 +174,60 @@
         clientId: '',
         name: ch.name,
         isBot: true,
+        isTempDisconnectedBot: false,
         avatar: ch.avatar,
         funScore: prevScore,
         voiceProfile: Object.assign({}, ch.voiceProfile)
       };
     });
+
+    ensureUniqueTableNames();
+  }
+
+  /**
+   * Đảm bảo toàn bộ 4 ghế trên bàn (cả Người chơi thật, Bạn đang chờ ván sau & Bot) KHÔNG BAO GIỜ bị trùng tên.
+   * Ưu tiên giữ tên của Người chơi thật trước, sau đó tự động đổi tên Bot (hoặc thêm hậu tố số) nếu bị đụng tên.
+   */
+  function ensureUniqueTableNames() {
+    const usedKeys = new Set();
+
+    // 1. Ưu tiên giữ & khử trùng tên của các Người chơi thật đang ngồi trên bàn
+    for (let idx = 0; idx < state.seats.length; idx++) {
+      const s = state.seats[idx];
+      if (s && !s.isBot) {
+        s.name = makeUniqueName(s.name || `Người Chơi ${idx + 1}`, usedKeys, 18);
+      }
+    }
+
+    // 2. Khử trùng tên của các bạn bè mới vào giữa ván đang chờ chia ở ván sau
+    for (const seatKey of Object.keys(state.waitingFriendsBySeat)) {
+      const wf = state.waitingFriendsBySeat[seatKey];
+      if (wf && wf.name) {
+        wf.name = makeUniqueName(wf.name, usedKeys, 18);
+      }
+    }
+
+    // 3. Khử trùng tên các ghế Bot: Nếu tên Bot mặc định trùng với tên Người chơi hoặc Bot khác, tự lấy tên dự phòng khác!
+    for (let idx = 0; idx < state.seats.length; idx++) {
+      const s = state.seats[idx];
+      if (!s || !s.isBot) continue;
+
+      if (s.isTempDisconnectedBot) {
+        s.name = makeUniqueName(s.name, usedKeys, 24);
+        continue;
+      }
+
+      const preferredCandidates = [DEFAULT_CHARACTERS[idx].name].concat(BOT_BACKUP_NAMES || []);
+      let pickedBotName = '';
+      for (const cand of preferredCandidates) {
+        if (!usedKeys.has(normalizeNameKey(cand))) {
+          pickedBotName = cand;
+          usedKeys.add(normalizeNameKey(cand));
+          break;
+        }
+      }
+      s.name = pickedBotName || makeUniqueName(DEFAULT_CHARACTERS[idx].name, usedKeys, 18);
+    }
   }
 
   function unlockMediaOnce() {
@@ -375,8 +434,10 @@
         }
 
         settings.playerName = nickname;
+        settings.isCustomName = true;
         TLMN.Storage.saveSettings(settings);
         if (state.seats[0]) state.seats[0].name = nickname;
+        ensureUniqueTableNames();
         populateSettingsForm();
 
         const mpNick = document.getElementById('mp-nickname-input');
@@ -498,9 +559,14 @@
   function saveNicknameFromMpInput() {
     const inp = document.getElementById('mp-nickname-input');
     if (inp && inp.value.trim()) {
-      settings.playerName = inp.value.trim().slice(0, 18);
+      const entered = inp.value.trim().slice(0, 18);
+      if (entered !== settings.playerName) {
+        settings.isCustomName = true;
+      }
+      settings.playerName = entered;
       TLMN.Storage.saveSettings(settings);
       if (state.seats[0]) state.seats[0].name = settings.playerName;
+      ensureUniqueTableNames();
     }
   }
 
@@ -550,8 +616,8 @@
         descEl.textContent = 'Nhập nickname của bạn để vào chơi ngay:';
       }
       if (nickInp) {
-        // Nếu người chơi đã từng đặt tên riêng trước đó thì điền sẵn và bôi đen để nhấn Enter vào ngay hoặc gõ đè tức thì
-        if (settings.playerName && settings.playerName !== 'Đại Hiệp') {
+        // Nếu người chơi đã chủ động đặt tên riêng trước đó thì điền sẵn và bôi đen để nhấn Enter vào ngay
+        if (settings.isCustomName && settings.playerName) {
           nickInp.value = settings.playerName;
         } else {
           nickInp.value = '';
@@ -615,12 +681,15 @@
           if (state.seats[seat]) {
             state.seats[seat].isBot = true;
             if (type === 'leave') {
+              state.seats[seat].isTempDisconnectedBot = false;
               state.seats[seat].name = DEFAULT_CHARACTERS[seat].name;
               state.seats[seat].clientId = '';
             } else {
+              state.seats[seat].isTempDisconnectedBot = true;
               state.seats[seat].name = `${profile.name} (Bot tạm thay)`;
             }
           }
+          ensureUniqueTableNames();
           syncHostToGuests({ type: 'ROSTER_UPDATE' });
           refreshAllUI();
           scheduleBotIfNeeded();
@@ -636,6 +705,7 @@
           !state.waitingFriendsBySeat[seat]
         ) {
           state.seats[seat].isBot = false;
+          state.seats[seat].isTempDisconnectedBot = false;
           state.seats[seat].clientId = profile.clientId || '';
           state.seats[seat].name = profile.name;
           state.seats[seat].voiceProfile = {
@@ -644,6 +714,7 @@
             rate: 1.18,
             label: profile.gender === 'female' ? 'Nữ' : 'Nam'
           };
+          ensureUniqueTableNames();
           if (state.currentTurnSeat === seat) {
             clearBotTimer(); // Dừng Bot nếu đang định đánh thay ghế này
           }
@@ -663,8 +734,9 @@
           } else if (isRoundActivelyMidPlay()) {
             // Đang đánh dở ván -> xếp vào hàng chờ ván kế tiếp, Bot hiện tại đánh nốt ván này!
             state.waitingFriendsBySeat[seat] = profile;
+            ensureUniqueTableNames();
             TLMN.UI.showToast(
-              `${profile.name} đã vào phòng — Sẽ được chia bài ngay khi hết ván hiện tại!`,
+              `${state.waitingFriendsBySeat[seat].name} đã vào phòng — Sẽ được chia bài ngay khi hết ván hiện tại!`,
               'info'
             );
             syncHostToGuests({ type: 'ROSTER_UPDATE' });
@@ -1944,8 +2016,11 @@
   }
 
   function applySettingsFromForm() {
-    settings.playerName =
-      document.getElementById('set-player-name').value.trim().slice(0, 18) || 'Đại Hiệp';
+    const rawTypedName = document.getElementById('set-player-name').value.trim().slice(0, 18);
+    if (rawTypedName && rawTypedName !== settings.playerName) {
+      settings.isCustomName = true;
+    }
+    settings.playerName = rawTypedName || settings.playerName || generateAutoPlayerName();
     settings.voiceEnabled = document.getElementById('set-voice').checked;
     settings.sfxEnabled = document.getElementById('set-sfx').checked;
     settings.bgmEnabled = document.getElementById('set-bgm').checked;
@@ -1987,6 +2062,12 @@
       state.seats[0].voiceProfile.gender = settings.playerVoiceGender;
       state.seats[0].voiceProfile.pitch = settings.playerVoiceGender === 'female' ? 1.22 : 0.98;
       state.seats[0].voiceProfile.label = settings.playerVoiceGender === 'female' ? 'Nữ' : 'Nam';
+      ensureUniqueTableNames();
+      // Đồng bộ lại tên hiển thị nếu Chủ bàn bị thêm hậu tố hoặc đổi tên
+      TLMN.Multiplayer.updateHostName(state.seats[0].name);
+      if (TLMN.Multiplayer.getState().mode === 'host') {
+        syncHostToGuests({ type: 'ROSTER_UPDATE' });
+      }
     }
 
     refreshAllUI();
