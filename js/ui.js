@@ -453,6 +453,14 @@
       }
     }
 
+    const tableTimeoutEl = document.getElementById('table-turn-timeout');
+    if (tableTimeoutEl) {
+      tableTimeoutEl.disabled = roomMode === 'guest';
+      if (viewState.turnTimeoutSec) {
+        tableTimeoutEl.value = String(viewState.turnTimeoutSec);
+      }
+    }
+
     for (let s = 0; s < 4; s++) {
       const p = seats[s];
       const visualPos = seatToVisualPos(s, mySeat);
@@ -460,7 +468,21 @@
       const slot = document.querySelector(`.seat-slot[data-pos="${posName}"]`);
       if (!slot || !p) continue;
 
-      slot.classList.toggle('is-active-turn', viewState.phase === 'PLAYING' && currentTurnSeat === s);
+      const isActiveTurn = viewState.phase === 'PLAYING' && currentTurnSeat === s;
+      slot.classList.toggle('is-active-turn', isActiveTurn);
+
+      const turnBadgeEl = slot.querySelector('.turn-badge-indicator');
+      if (turnBadgeEl) {
+        const baseLabel = s === mySeat ? 'LƯỢT BẠN' : 'ĐANG ĐÁNH';
+        const sec = Math.max(0, Math.ceil(Number(viewState.turnRemainingSec) || 0));
+        if (isActiveTurn && sec > 0) {
+          turnBadgeEl.textContent = `${baseLabel} • ${sec}s`;
+          turnBadgeEl.classList.toggle('is-urgent', sec <= 5);
+        } else {
+          turnBadgeEl.textContent = baseLabel;
+          turnBadgeEl.classList.remove('is-urgent');
+        }
+      }
 
       const avatarImg = slot.querySelector('.avatar-frame img');
       if (avatarImg && avatarImg.getAttribute('src') !== p.avatar) {
@@ -835,6 +857,23 @@
     }
   }
 
+  /**
+   * Cập nhật nhanh đồng hồ đếm ngược trên ghế đang tới lượt mà không vẽ lại bộ bài trên tay
+   */
+  function updateTurnCountdown(activeVisualPos, isMyTurn, remainingSec) {
+    const posName = POS_NAMES[activeVisualPos];
+    if (!posName) return;
+    const slot = document.querySelector(`.seat-slot[data-pos="${posName}"]`);
+    if (!slot) return;
+    const turnBadgeEl = slot.querySelector('.turn-badge-indicator');
+    if (!turnBadgeEl) return;
+
+    const baseLabel = isMyTurn ? 'LƯỢT BẠN' : 'ĐANG ĐÁNH';
+    const sec = Math.max(0, Math.ceil(Number(remainingSec) || 0));
+    turnBadgeEl.textContent = sec > 0 ? `${baseLabel} • ${sec}s` : baseLabel;
+    turnBadgeEl.classList.toggle('is-urgent', sec > 0 && sec <= 5);
+  }
+
   if (typeof document !== 'undefined') {
     syncViewportMetrics();
   }
@@ -848,6 +887,7 @@
     showToast,
     renderLiveRoomBar,
     updateStartOverlay,
+    updateTurnCountdown,
     createCardElement,
     seatToVisualPos,
     renderSeats,

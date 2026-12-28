@@ -182,6 +182,8 @@
     'Ván này mình tới chắc!'
   ];
 
+  const TURN_TIMEOUT_OPTIONS = [15, 20, 30];
+
   const DEFAULT_SETTINGS = {
     playerName: '',
     isCustomName: false,
@@ -194,6 +196,7 @@
     botSpeed: 'normal',        // 'fast' | 'normal' | 'slow'
     difficulty: 'medium',      // 'easy' | 'medium' | 'hard'
     ruleSet: 'nhat_an_tat',    // 'nhat_an_tat' | 'xep_hang'
+    turnTimeoutSec: 20,        // 15 | 20 | 30 (giây tự đánh con nhỏ nhất hợp lệ)
     caroBoardSize: 10,         // 3 | 5 | 10 | 15
     caroBotDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
     caroFirstTurn: 'X',        // 'X' (Bạn) | 'O' (Máy) | 'alternate' (Luân phiên)
@@ -215,6 +218,7 @@
     BOT_BACKUP_NAMES,
     AUTO_NICKNAME_PREFIXES,
     QUICK_CHATS,
+    TURN_TIMEOUT_OPTIONS,
     DEFAULT_SETTINGS,
     BOT_DELAY_MS,
     normalizeNameKey,

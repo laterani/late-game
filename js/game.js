@@ -49,6 +49,10 @@
     lastAutoSuggestTurnKey: '',
     lastTurnHadValidMove: true,
     botTimerId: null,
+    turnDeadlineAt: 0,
+    turnRemainingMsOnPause: 0,
+    turnTimeoutId: null,
+    turnTickIntervalId: null,
     autoNextIntervalId: null,
     autoNextRemainingSec: 0
   };
@@ -89,6 +93,7 @@
    */
   function enterWaitingStartState() {
     clearBotTimer();
+    clearTurnTimer();
     clearAutoNextCountdown();
     state.phase = 'WAITING_START';
     state.hasStartedSession = false;
@@ -340,6 +345,29 @@
     if (liveCopyBtn) {
       liveCopyBtn.addEventListener('click', () => {
         copyInviteLinkWithFeedback();
+      });
+    }
+
+    // Chọn nhanh thời gian mỗi lượt (15s / 20s / 30s) ngay trên mặt bàn
+    const tableTimeoutSelect = document.getElementById('table-turn-timeout');
+    if (tableTimeoutSelect) {
+      tableTimeoutSelect.addEventListener('change', () => {
+        if (TLMN.Multiplayer.getState().mode === 'guest') return;
+        const val = Number(tableTimeoutSelect.value);
+        const nextSec = [15, 20, 30].includes(val) ? val : 20;
+        const changed = nextSec !== settings.turnTimeoutSec;
+        settings.turnTimeoutSec = nextSec;
+        TLMN.Storage.saveSettings(settings);
+        const settingsSelect = document.getElementById('set-turn-timeout');
+        if (settingsSelect) settingsSelect.value = String(nextSec);
+
+        if (changed && state.phase === 'PLAYING') {
+          startTurnTimer();
+          if (TLMN.Multiplayer.getState().mode === 'host') {
+            syncHostToGuests({ type: 'ROSTER_UPDATE' });
+          }
+        }
+        refreshAllUI();
       });
     }
 
@@ -821,6 +849,135 @@
     }
   }
 
+  function clearTurnTimer(keepPausedRemaining) {
+    if (state.turnTimeoutId) {
+      global.clearTimeout(state.turnTimeoutId);
+      state.turnTimeoutId = null;
+    }
+    if (state.turnTickIntervalId) {
+      global.clearInterval(state.turnTickIntervalId);
+      state.turnTickIntervalId = null;
+    }
+    state.turnDeadlineAt = 0;
+    if (!keepPausedRemaining) {
+      state.turnRemainingMsOnPause = 0;
+    }
+  }
+
+  function getCurrentTurnRemainingSec() {
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest') {
+      if (!guestViewSnapshot || guestViewSnapshot.phase !== 'PLAYING' || !guestViewSnapshot.turnDeadlineAt) {
+        return 0;
+      }
+      return Math.max(0, Math.ceil((guestViewSnapshot.turnDeadlineAt - Date.now()) / 1000));
+    }
+    if (state.phase !== 'PLAYING') return 0;
+    if (state.turnDeadlineAt > 0) {
+      return Math.max(0, Math.ceil((state.turnDeadlineAt - Date.now()) / 1000));
+    }
+    if (state.turnRemainingMsOnPause > 0) {
+      return Math.max(0, Math.ceil(state.turnRemainingMsOnPause / 1000));
+    }
+    return Number(settings && settings.turnTimeoutSec) || 20;
+  }
+
+  function updateTurnCountdownDisplay() {
+    const mp = TLMN.Multiplayer.getState();
+    const isGuest = mp.mode === 'guest' && guestViewSnapshot;
+    const phase = isGuest ? guestViewSnapshot.phase : state.phase;
+    if (phase !== 'PLAYING') return;
+
+    const mySeat = isGuest ? guestViewSnapshot.yourSeat : 0;
+    const activeSeat = isGuest ? guestViewSnapshot.currentTurnSeat : state.currentTurnSeat;
+    const activeVisualPos = TLMN.UI.seatToVisualPos(activeSeat, mySeat);
+    const remainingSec = getCurrentTurnRemainingSec();
+    TLMN.UI.updateTurnCountdown(activeVisualPos, activeSeat === mySeat, remainingSec);
+  }
+
+  function startTurnTimer(customDurationMs) {
+    clearTurnTimer();
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest') return;
+    if (state.phase !== 'PLAYING') return;
+
+    const timeoutSec = [15, 20, 30].includes(Number(settings.turnTimeoutSec))
+      ? Number(settings.turnTimeoutSec)
+      : 20;
+    const durationMs =
+      typeof customDurationMs === 'number' && customDurationMs > 0
+        ? customDurationMs
+        : timeoutSec * 1000;
+
+    // Nếu đang ở chế độ Bàn Đơn và người chơi đang chuyển sang tab Cờ Caro -> tạm giữ thời gian
+    const tlmnView = document.getElementById('view-tlmn');
+    if (mp.mode === 'solo' && tlmnView && tlmnView.hidden) {
+      state.turnRemainingMsOnPause = durationMs;
+      return;
+    }
+
+    state.turnDeadlineAt = Date.now() + durationMs;
+    updateTurnCountdownDisplay();
+
+    state.turnTickIntervalId = global.setInterval(updateTurnCountdownDisplay, 250);
+    state.turnTimeoutId = global.setTimeout(handleTurnTimeoutExpired, durationMs);
+  }
+
+  function syncGuestTurnTicker() {
+    if (state.turnTickIntervalId) {
+      global.clearInterval(state.turnTickIntervalId);
+      state.turnTickIntervalId = null;
+    }
+    if (
+      TLMN.Multiplayer.getState().mode === 'guest' &&
+      guestViewSnapshot &&
+      guestViewSnapshot.phase === 'PLAYING' &&
+      guestViewSnapshot.turnDeadlineAt > Date.now()
+    ) {
+      updateTurnCountdownDisplay();
+      state.turnTickIntervalId = global.setInterval(updateTurnCountdownDisplay, 250);
+    }
+  }
+
+  /**
+   * Hết thời gian lượt (15s / 20s / 30s) mà chưa đánh -> Tự động đánh con nhỏ nhất hợp lệ (hoặc Bỏ lượt nếu không có bài đỡ)
+   */
+  function handleTurnTimeoutExpired() {
+    clearTurnTimer();
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest') return;
+    if (state.phase !== 'PLAYING') return;
+
+    const seat = state.currentTurnSeat;
+    const hand = state.hands[seat];
+    if (!Array.isArray(hand) || hand.length === 0) return;
+
+    const smallestMove = TLMN.Rules.findSmallestValidMove(hand, state.currentCombo, {
+      hasPassedInTrick: state.passedInTrick[seat],
+      mustIncludeThreeSpades: state.mustIncludeThreeSpades
+    });
+
+    if (seat === 0) {
+      state.selectedPowers.clear();
+    }
+
+    if (smallestMove) {
+      let rects = null;
+      if (seat === 0) {
+        const movePowerSet = new Set(smallestMove.cards.map((c) => c.power));
+        const domNodes = Array.from(
+          document.querySelectorAll('#player-hand .playing-card[data-power]')
+        ).filter((n) => movePowerSet.has(Number(n.dataset.power)));
+        if (domNodes.length > 0) {
+          rects = domNodes.map((n) => n.getBoundingClientRect());
+        }
+      }
+      executePlayCards(seat, smallestMove, rects);
+    } else {
+      executePassTurn(seat);
+    }
+  }
+
   function clearAutoNextCountdown() {
     if (state.autoNextIntervalId) {
       global.clearInterval(state.autoNextIntervalId);
@@ -867,6 +1024,7 @@
 
   function startNewRound(forceFirstGameRule) {
     clearBotTimer();
+    clearTurnTimer();
     clearAutoNextCountdown();
     state.hasStartedSession = true;
     state.resultModalDismissed = false;
@@ -923,6 +1081,8 @@
         return;
       }
 
+      startTurnTimer();
+      refreshAllUI();
       syncHostToGuests({ type: 'READY' });
       scheduleBotIfNeeded();
     });
@@ -943,6 +1103,7 @@
   }
 
   function handleInstantWin(winnerSeat, winInfo) {
+    clearTurnTimer();
     state.phase = 'FINISHED';
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
@@ -1053,6 +1214,7 @@
 
   function executePlayCards(seat, combo, sourceRects) {
     clearBotTimer();
+    clearTurnTimer();
 
     const actor = state.seats[seat];
     const victimSeat = state.lastActorSeat;
@@ -1121,6 +1283,7 @@
     }
 
     advanceToNextTurn(seat);
+    startTurnTimer();
 
     syncHostToGuests({
       type: 'PLAY',
@@ -1187,6 +1350,7 @@
 
   function executePassTurn(seat) {
     clearBotTimer();
+    clearTurnTimer();
     const actor = state.seats[seat];
 
     const possibleMoves = TLMN.Rules.generateValidMoves(state.hands[seat], state.currentCombo, {
@@ -1210,6 +1374,7 @@
     TLMN.Voice.speakSequence({ key: passKey, text: passText }, actor.voiceProfile);
 
     advanceToNextTurn(seat);
+    startTurnTimer();
 
     syncHostToGuests({
       type: 'PASS',
@@ -1278,6 +1443,7 @@
 
   function finishRound() {
     clearBotTimer();
+    clearTurnTimer();
     state.phase = 'FINISHED';
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
@@ -1525,6 +1691,11 @@
         lastActorSeat: state.lastActorSeat,
         difficulty: settings.difficulty,
         ruleSet: settings.ruleSet,
+        turnTimeoutSec: Number(settings.turnTimeoutSec) || 20,
+        turnRemainingMs:
+          state.phase === 'PLAYING' && state.turnDeadlineAt > Date.now()
+            ? state.turnDeadlineAt - Date.now()
+            : 0,
         seats: state.seats.map((s, idx) => ({
           seat: idx,
           name: s.name,
@@ -1569,8 +1740,15 @@
       lastActorSeat: snap.lastActorSeat,
       difficulty: snap.difficulty,
       ruleSet: snap.ruleSet,
+      turnTimeoutSec: Number(snap.turnTimeoutSec) || 20,
+      turnDeadlineAt:
+        snap.phase === 'PLAYING' && Number(snap.turnRemainingMs) > 0
+          ? Date.now() + Number(snap.turnRemainingMs)
+          : 0,
       seats: snap.seats
     };
+
+    syncGuestTurnTicker();
 
     const handPowerSet = new Set(snap.yourHandPowers || []);
     for (const p of Array.from(state.selectedPowers)) {
@@ -1775,6 +1953,8 @@
       mySeat,
       phase,
       roundNumber,
+      turnTimeoutSec: isGuest ? guestViewSnapshot.turnTimeoutSec : settings.turnTimeoutSec,
+      turnRemainingSec: getCurrentTurnRemainingSec(),
       difficultyLabel: diffNames[diffCode] || 'Trung bình',
       ruleSetLabel: ruleCode === 'xep_hang' ? 'Luật Xếp Hạng' : 'Luật Nhất Ăn Tất',
       roomMode: mp.mode,
@@ -1987,8 +2167,13 @@
     document.getElementById('set-volume-label').textContent = `${Math.round(settings.masterVolume * 100)}%`;
     document.getElementById('set-voice-gender').value = settings.playerVoiceGender;
     document.getElementById('set-bot-speed').value = settings.botSpeed;
+    document.getElementById('set-turn-timeout').value = String(settings.turnTimeoutSec || 20);
     document.getElementById('set-difficulty').value = settings.difficulty;
     document.getElementById('set-ruleset').value = settings.ruleSet;
+    const tableTimeoutEl = document.getElementById('table-turn-timeout');
+    if (tableTimeoutEl && TLMN.Multiplayer.getState().mode !== 'guest') {
+      tableTimeoutEl.value = String(settings.turnTimeoutSec || 20);
+    }
 
     // Phần riêng Cờ Caro
     document.getElementById('set-caro-size').value = String(settings.caroBoardSize || 10);
@@ -2013,9 +2198,25 @@
     settings.playerVoiceGender = document.getElementById('set-voice-gender').value;
 
     // Riêng Tiến Lên
+    const prevTimeoutSec = settings.turnTimeoutSec;
+    const parsedTimeout = Number(document.getElementById('set-turn-timeout').value);
+    settings.turnTimeoutSec = [15, 20, 30].includes(parsedTimeout) ? parsedTimeout : 20;
     settings.botSpeed = document.getElementById('set-bot-speed').value;
     settings.difficulty = document.getElementById('set-difficulty').value;
     settings.ruleSet = document.getElementById('set-ruleset').value;
+
+    const tableTimeoutEl = document.getElementById('table-turn-timeout');
+    if (tableTimeoutEl && TLMN.Multiplayer.getState().mode !== 'guest') {
+      tableTimeoutEl.value = String(settings.turnTimeoutSec);
+    }
+
+    if (
+      settings.turnTimeoutSec !== prevTimeoutSec &&
+      state.phase === 'PLAYING' &&
+      TLMN.Multiplayer.getState().mode !== 'guest'
+    ) {
+      startTurnTimer();
+    }
 
     // Riêng Cờ Caro
     settings.caroBoardSize = Number(document.getElementById('set-caro-size').value) || 10;
@@ -2089,8 +2290,23 @@
     pauseForPortalSwitch: () => {
       clearBotTimer();
       clearAutoNextCountdown();
+      if (
+        TLMN.Multiplayer.getState().mode === 'solo' &&
+        state.phase === 'PLAYING' &&
+        state.turnDeadlineAt > Date.now()
+      ) {
+        state.turnRemainingMsOnPause = Math.max(1000, state.turnDeadlineAt - Date.now());
+        clearTurnTimer(true);
+      }
     },
     resumeFromPortalSwitch: () => {
+      if (
+        TLMN.Multiplayer.getState().mode === 'solo' &&
+        state.phase === 'PLAYING' &&
+        !state.turnTimeoutId
+      ) {
+        startTurnTimer(state.turnRemainingMsOnPause || undefined);
+      }
       refreshAllUI();
       scheduleBotIfNeeded();
     },

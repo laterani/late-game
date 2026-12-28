@@ -83,8 +83,13 @@
       <!-- HUD Hiển thị ván & lượt đang đánh -->
       <div id="table-turn-hud" class="table-turn-hud" aria-live="polite" hidden></div>
 
-      <!-- Chat nhanh -->
+      <!-- Chọn nhanh thời gian lượt (15s / 20s / 30s) & Chat nhanh -->
       <div class="quick-chat-box">
+        <select id="table-turn-timeout" class="table-timeout-select" aria-label="Thời gian mỗi lượt" title="Hết giờ tự động đánh con nhỏ nhất hợp lệ">
+          <option value="15">⏱ 15s</option>
+          <option value="20" selected>⏱ 20s</option>
+          <option value="30">⏱ 30s</option>
+        </select>
         <details id="quick-chat-details" class="quick-chat-details">
           <summary class="quick-chat-summary">💬 Chat</summary>
           <div id="quick-chat-menu" class="quick-chat-menu"></div>
@@ -432,6 +437,15 @@
                 <option value="fast">Nhanh</option>
                 <option value="normal">Vừa</option>
                 <option value="slow">Chậm</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <label class="setting-label" for="set-turn-timeout">Thời gian lượt</label>
+              <select id="set-turn-timeout" class="retro-select">
+                <option value="15">15 giây</option>
+                <option value="20" selected>20 giây</option>
+                <option value="30">30 giây</option>
               </select>
             </div>
 

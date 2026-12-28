@@ -745,6 +745,33 @@
   }
 
   /**
+   * Tìm con / tổ hợp bài NHỎ NHẤT HỢP LỆ để tự động đánh khi hết thời gian lượt (15s / 20s / 30s).
+   * - Mở vòng mới (targetCombo = null): đánh đúng 1 con lẻ nhỏ nhất hợp lệ (3♠ ở ván đầu, hoặc lá lẻ nhỏ nhất trên tay).
+   * - Đỡ bài trên bàn (targetCombo != null): đánh con / bộ hợp lệ nhỏ nhất đè được bài trên bàn.
+   * - Nếu đã bỏ lượt trước đó trong vòng hoặc không có bài hợp lệ: trả về null (để tự động Bỏ lượt).
+   */
+  function findSmallestValidMove(hand, targetCombo, options) {
+    const opts = Object.assign({ hasPassedInTrick: false, mustIncludeThreeSpades: false }, options);
+    if (!Array.isArray(hand) || hand.length === 0) return null;
+    if (opts.hasPassedInTrick) return null;
+
+    const validMoves = generateValidMoves(hand, targetCombo, opts);
+    if (validMoves.length === 0) return null;
+
+    const sumPowers = (combo) => combo.cards.reduce((acc, c) => acc + c.power, 0);
+
+    const sortedBySmallest = validMoves.slice().sort((a, b) => {
+      if (Boolean(a.isChop) !== Boolean(b.isChop)) return a.isChop ? 1 : -1;
+      if (Boolean(a.isSpecial) !== Boolean(b.isSpecial)) return a.isSpecial ? 1 : -1;
+      if (a.length !== b.length) return a.length - b.length;
+      if (a.highPower !== b.highPower) return a.highPower - b.highPower;
+      return sumPowers(a) - sumPowers(b);
+    });
+
+    return sortedBySmallest[0] || null;
+  }
+
+  /**
    * Kiểm tra xem một bàn tay còn cầm Hàng (4 đôi thông) có quyền chặt không cần vòng đối với bài trên bàn không
    */
   function canChopOutOfTurnOrder(hand, targetCombo) {
@@ -854,6 +881,7 @@
     canBeatCombo,
     checkInstantWin,
     generateValidMoves,
+    findSmallestValidMove,
     canChopOutOfTurnOrder,
     evaluateRemainingHandPenalty
   };

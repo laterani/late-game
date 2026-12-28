@@ -302,6 +302,33 @@ for (let i = 0; i < 30; i++) {
   }
 }
 
+console.log('9b. Kiểm tra tự động đánh con nhỏ nhất hợp lệ khi hết 15s / 20s / 30s...');
+assert.deepStrictEqual(Constants.TURN_TIMEOUT_OPTIONS, [15, 20, 30]);
+// Ván đầu có 3♠: dù trên tay có đôi 3 hay sảnh 3-4-5, hết giờ tự đánh đúng 1 con 3♠ nhỏ nhất
+const firstTurnHand = cards('3S 3H 4C 5D 9S 2H');
+const autoFirst = Rules.findSmallestValidMove(firstTurnHand, null, { mustIncludeThreeSpades: true });
+assert(autoFirst && autoFirst.length === 1 && autoFirst.cards[0].id === '3S');
+// Mở vòng thường: dù có Đôi 4 và Sảnh 4-5-6, hết giờ chỉ đánh đúng 1 con lẻ nhỏ nhất (4♣)
+const openTurnHand = cards('4C 4H 5S 6D 10C 2S');
+const autoOpen = Rules.findSmallestValidMove(openTurnHand, null, { mustIncludeThreeSpades: false });
+assert(autoOpen && autoOpen.length === 1 && autoOpen.cards[0].id === '4C');
+// Đỡ bài lẻ: chọn con lẻ nhỏ nhất lớn hơn bài trên bàn
+const beatSingleHand = cards('5S 8C 8H JC 2D');
+const autoBeatSingle = Rules.findSmallestValidMove(beatSingleHand, Rules.analyzeCombo(cards('8D')), {});
+assert(autoBeatSingle && autoBeatSingle.length === 1 && autoBeatSingle.cards[0].id === '8H');
+// Đỡ đôi: có 3 lá 7 (7♠, 7♣, 7♥) đè Đôi 6 -> chọn đúng cặp chất nhỏ nhất (7♠ + 7♣)
+const beatPairHand = cards('4S 7S 7C 7H QS QD');
+const autoBeatPair = Rules.findSmallestValidMove(beatPairHand, Rules.analyzeCombo(cards('6C 6D')), {});
+assert(
+  autoBeatPair &&
+    autoBeatPair.type === COMBO_TYPES.PAIR &&
+    autoBeatPair.cards[0].id === '7S' &&
+    autoBeatPair.cards[1].id === '7C'
+);
+// Không có bài đỡ -> trả về null để tự Bỏ lượt
+const noMoveHand = cards('4S 6C 9D KH');
+assert.strictEqual(Rules.findSmallestValidMove(noMoveHand, Rules.analyzeCombo(cards('AS')), {}), null);
+
 console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');

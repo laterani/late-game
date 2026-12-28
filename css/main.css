@@ -354,12 +354,44 @@ html.force-landscape-rotate .app-shell {
   color: var(--gold-bright);
 }
 
-/* Nút chat nhanh trên mặt bàn */
+/* Chọn thời gian lượt & nút chat nhanh trên mặt bàn */
 .quick-chat-box {
   position: absolute;
   top: 24px;
   right: 70px;
   z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.table-timeout-select {
+  background: linear-gradient(180deg, #4b2d12, #291606);
+  border: 1.5px solid var(--gold-main);
+  border-radius: 16px;
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.table-timeout-select option {
+  background: #2b1608;
+  color: #fff8e7;
+}
+
+.table-timeout-select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.table-timeout-select:disabled {
+  opacity: 0.75;
+  cursor: default;
 }
 
 .quick-chat-details {
@@ -496,6 +528,24 @@ html.force-landscape-rotate .app-shell {
 
 .seat-slot.is-active-turn .turn-badge-indicator {
   display: block;
+}
+
+.turn-badge-indicator.is-urgent {
+  background: linear-gradient(180deg, #ff5e57, #b31d14);
+  color: #ffffff;
+  border-color: #ffeaa7;
+  animation: pulseTurnUrgent 0.45s infinite alternate;
+}
+
+@keyframes pulseTurnUrgent {
+  from {
+    transform: translateX(-50%) scale(1);
+    box-shadow: 0 0 6px rgba(255, 63, 52, 0.75);
+  }
+  to {
+    transform: translateX(-50%) scale(1.08);
+    box-shadow: 0 0 14px rgba(255, 224, 125, 0.95);
+  }
 }
 
 .avatar-frame {
@@ -1462,7 +1512,8 @@ html.is-compact-stage .quick-chat-box {
   right: 20px;
 }
 
-html.is-compact-stage .quick-chat-summary {
+html.is-compact-stage .quick-chat-summary,
+html.is-compact-stage .table-timeout-select {
   padding: 2px 8px;
   font-size: 10.5px;
 }

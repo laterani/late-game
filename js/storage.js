@@ -45,6 +45,11 @@
       if (!['nhat_an_tat', 'xep_hang'].includes(merged.ruleSet)) {
         merged.ruleSet = 'nhat_an_tat';
       }
+      if (![15, 20, 30].includes(Number(merged.turnTimeoutSec))) {
+        merged.turnTimeoutSec = 20;
+      } else {
+        merged.turnTimeoutSec = Number(merged.turnTimeoutSec);
+      }
       merged.autoNextRound = typeof merged.autoNextRound === 'boolean' ? merged.autoNextRound : true;
       if (![3, 5, 10, 15].includes(Number(merged.caroBoardSize))) {
         merged.caroBoardSize = 10;
