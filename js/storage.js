@@ -31,10 +31,24 @@
     const defaults = TLMN.Constants.DEFAULT_SETTINGS;
     try {
       const raw = global.localStorage ? global.localStorage.getItem(SETTINGS_KEY) : null;
+      let rawParsed = null;
+      if (raw) {
+        try {
+          rawParsed = JSON.parse(raw);
+        } catch (_) {}
+      }
       const merged = safeParse(raw, defaults);
+      let shouldPersistMigration = false;
       merged.masterVolume = Math.max(0, Math.min(1, Number(merged.masterVolume) || 0.85));
-      if (!['male', 'female'].includes(merged.playerVoiceGender)) {
-        merged.playerVoiceGender = 'male';
+      if (rawParsed && !rawParsed.voiceGenderV2) {
+        merged.playerVoiceGender = 'mixed';
+        merged.voiceGenderV2 = true;
+        shouldPersistMigration = true;
+      } else {
+        merged.voiceGenderV2 = true;
+      }
+      if (!['mixed', 'male', 'female'].includes(merged.playerVoiceGender)) {
+        merged.playerVoiceGender = 'mixed';
       }
       if (!['fast', 'normal', 'slow'].includes(merged.botSpeed)) {
         merged.botSpeed = 'normal';
@@ -74,6 +88,9 @@
       } else {
         merged.playerName = cleanedName;
         merged.isCustomName = Boolean(merged.isCustomName);
+        if (shouldPersistMigration) {
+          saveSettings(merged);
+        }
       }
       return merged;
     } catch (_) {

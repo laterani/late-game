@@ -916,7 +916,7 @@
         const entry = TLMN.VoiceManifest.VOICE_MAP[key];
         TLMN.Voice.speakSequence(
           { key, text: entry ? entry.text : '' },
-          { gender, pitch: gender === 'female' ? 1.22 : 0.96, rate: 1.18 }
+          { gender, pitch: gender === 'female' ? 1.22 : 0.96, rate: 1.18, forceExactGender: true }
         );
       });
     });
@@ -963,7 +963,7 @@
             const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
             TLMN.Voice.saveCustomClip(gender, clipKey, blob);
             renderVoiceStudioTable(currentFilter);
-            TLMN.Voice.speakSequence({ key: clipKey }, { gender, pitch: 1.0, rate: 1.15 });
+            TLMN.Voice.speakSequence({ key: clipKey }, { gender, pitch: 1.0, rate: 1.15, forceExactGender: true });
           }
         };
 

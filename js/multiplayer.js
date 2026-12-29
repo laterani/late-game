@@ -542,7 +542,10 @@
       const cleanProfile = {
         clientId: msg.clientId,
         name: uniqueGuestName,
-        gender: msg.profile && msg.profile.gender === 'female' ? 'female' : 'male'
+        gender:
+          msg.profile && ['mixed', 'male', 'female'].includes(msg.profile.gender)
+            ? msg.profile.gender
+            : 'mixed'
       };
 
       guestConns.set(msg.clientId, {

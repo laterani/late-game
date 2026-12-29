@@ -430,7 +430,7 @@
     bgmEnabled: false,
     autoNextRound: true,
     masterVolume: 0.85,
-    playerVoiceGender: 'male', // 'male' | 'female'
+    playerVoiceGender: 'mixed', // 'mixed' | 'male' | 'female'
     botSpeed: 'normal',        // 'fast' | 'normal' | 'slow'
     difficulty: 'medium',      // 'easy' | 'medium' | 'hard'
     ruleSet: 'nhat_an_tat',    // 'nhat_an_tat' | 'xep_hang'

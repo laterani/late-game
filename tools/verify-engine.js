@@ -303,6 +303,37 @@ assert.strictEqual(cancelCountOnOverlap, 0, 'Phát câu thứ 2 không được 
 delete global.SpeechSynthesisUtterance;
 delete global.speechSynthesis;
 
+// Kiểm tra chế độ đọc Nam Nữ lộn xộn ('mixed') so với cố định 'male' và 'female'
+Voice.configure({ voiceGenderMode: 'mixed' });
+const sampledMixedGenders = [];
+let streakCount = 0;
+let prevSampled = '';
+for (let i = 0; i < 24; i++) {
+  const g = Voice.resolveEffectiveProfile({ gender: 'male' }).gender;
+  sampledMixedGenders.push(g);
+  streakCount = g === prevSampled ? streakCount + 1 : 1;
+  prevSampled = g;
+  assert(streakCount <= 2, 'Chế độ Nam Nữ lộn xộn không được lặp quá 2 lần liên tiếp cùng 1 giới tính!');
+}
+assert(
+  sampledMixedGenders.includes('male') && sampledMixedGenders.includes('female'),
+  'Chế độ Nam Nữ lộn xộn phải phát xen kẽ cả giọng Nam lẫn giọng Nữ!'
+);
+Voice.configure({ voiceGenderMode: 'male' });
+for (let i = 0; i < 6; i++) {
+  assert.strictEqual(Voice.resolveEffectiveProfile({ gender: 'female' }).gender, 'male');
+}
+Voice.configure({ voiceGenderMode: 'female' });
+for (let i = 0; i < 6; i++) {
+  assert.strictEqual(Voice.resolveEffectiveProfile({ gender: 'male' }).gender, 'female');
+}
+assert.strictEqual(
+  Voice.resolveEffectiveProfile({ gender: 'male', forceExactGender: true }).gender,
+  'male',
+  'Nút nghe thử Phòng thu phải giữ đúng giới tính cần nghe thử!'
+);
+Voice.configure({ voiceGenderMode: 'mixed' });
+
 // Kiểm tra bấm đúp lá 8 tự chọn cả Sảnh hoặc Đôi chứa lá 8
 const testHand = cards('3S 7C 8D 9H JS JC 2H');
 const smartLead = Bot.findSmartCombosForCard(testHand, card('8D'), null, {});

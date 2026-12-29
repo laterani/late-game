@@ -82,7 +82,8 @@
     TLMN.Voice.init();
     TLMN.Voice.configure({
       voiceEnabled: settings.voiceEnabled,
-      masterVolume: settings.masterVolume
+      masterVolume: settings.masterVolume,
+      voiceGenderMode: settings.playerVoiceGender
     });
 
     initSeatsRoster({});
@@ -164,7 +165,12 @@
             gender: settings.playerVoiceGender,
             pitch: settings.playerVoiceGender === 'female' ? 1.22 : 0.98,
             rate: 1.18,
-            label: settings.playerVoiceGender === 'female' ? 'Nữ' : 'Nam'
+            label:
+              settings.playerVoiceGender === 'female'
+                ? 'Nữ'
+                : settings.playerVoiceGender === 'mixed'
+                  ? 'Nam Nữ lộn xộn'
+                  : 'Nam'
           }
         };
       }
@@ -180,7 +186,12 @@
             gender: friend.gender,
             pitch: friend.gender === 'female' ? 1.22 : 0.96,
             rate: 1.18,
-            label: friend.gender === 'female' ? 'Nữ' : 'Nam'
+            label:
+              friend.gender === 'female'
+                ? 'Nữ'
+                : friend.gender === 'mixed'
+                  ? 'Nam Nữ lộn xộn'
+                  : 'Nam'
           }
         };
       }
@@ -807,7 +818,12 @@
             gender: profile.gender,
             pitch: profile.gender === 'female' ? 1.22 : 0.96,
             rate: 1.18,
-            label: profile.gender === 'female' ? 'Nữ' : 'Nam'
+            label:
+              profile.gender === 'female'
+                ? 'Nữ'
+                : profile.gender === 'mixed'
+                  ? 'Nam Nữ lộn xộn'
+                  : 'Nam'
           };
           ensureUniqueTableNames();
           if (state.currentTurnSeat === seat) {
@@ -957,15 +973,21 @@
   function getSeatVoiceProfile(seat) {
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest' && guestViewSnapshot && guestViewSnapshot.seats && guestViewSnapshot.seats[seat]) {
-      return guestViewSnapshot.seats[seat].voiceProfile || { gender: 'male' };
+      return guestViewSnapshot.seats[seat].voiceProfile || { gender: 'mixed' };
     }
     if (state.waitingFriendsBySeat && state.waitingFriendsBySeat[seat]) {
-      return { gender: state.waitingFriendsBySeat[seat].gender === 'female' ? 'female' : 'male' };
+      const wg = state.waitingFriendsBySeat[seat].gender;
+      return { gender: ['mixed', 'male', 'female'].includes(wg) ? wg : 'mixed' };
     }
     if (state.seats && state.seats[seat] && state.seats[seat].voiceProfile) {
       return state.seats[seat].voiceProfile;
     }
-    return { gender: settings && settings.playerVoiceGender === 'female' ? 'female' : 'male' };
+    return {
+      gender:
+        settings && ['mixed', 'male', 'female'].includes(settings.playerVoiceGender)
+          ? settings.playerVoiceGender
+          : 'mixed'
+    };
   }
 
   function sendQuickChat(payload) {
@@ -2669,7 +2691,8 @@
     });
     TLMN.Voice.configure({
       voiceEnabled: settings.voiceEnabled,
-      masterVolume: settings.masterVolume
+      masterVolume: settings.masterVolume,
+      voiceGenderMode: settings.playerVoiceGender
     });
 
     if (TLMN.Caro && typeof TLMN.Caro.applySettings === 'function') {
@@ -2680,7 +2703,12 @@
       state.seats[0].name = settings.playerName;
       state.seats[0].voiceProfile.gender = settings.playerVoiceGender;
       state.seats[0].voiceProfile.pitch = settings.playerVoiceGender === 'female' ? 1.22 : 0.98;
-      state.seats[0].voiceProfile.label = settings.playerVoiceGender === 'female' ? 'Nữ' : 'Nam';
+      state.seats[0].voiceProfile.label =
+        settings.playerVoiceGender === 'female'
+          ? 'Nữ'
+          : settings.playerVoiceGender === 'mixed'
+            ? 'Nam Nữ lộn xộn'
+            : 'Nam';
       ensureUniqueTableNames();
       // Đồng bộ lại tên hiển thị nếu Chủ bàn bị thêm hậu tố hoặc đổi tên
       TLMN.Multiplayer.updateHostName(state.seats[0].name);

@@ -17,6 +17,19 @@
 
   let voiceEnabled = true;
   let masterVolume = 0.85;
+  let voiceGenderMode = 'mixed'; // 'mixed' (Nam Nữ lộn xộn) | 'male' (Nam) | 'female' (Nữ)
+  let lastMixedGender = '';
+  let sameGenderStreak = 0;
+
+  const MIXED_MALE_PROFILES = [
+    { gender: 'male', pitch: 1.0, rate: 1.16 },
+    { gender: 'male', pitch: 0.88, rate: 1.14 },
+    { gender: 'male', pitch: 1.08, rate: 1.22 }
+  ];
+  const MIXED_FEMALE_PROFILES = [
+    { gender: 'female', pitch: 1.18, rate: 1.18 },
+    { gender: 'female', pitch: 1.24, rate: 1.22 }
+  ];
   const activeBufferSources = new Set();
   const activeHtmlAudios = new Set();
   const htmlAudioPool = [];
@@ -117,6 +130,64 @@
     if (typeof opts.masterVolume === 'number') {
       masterVolume = Math.max(0, Math.min(1, opts.masterVolume));
     }
+    if (typeof opts.voiceGenderMode === 'string' && ['mixed', 'male', 'female'].includes(opts.voiceGenderMode)) {
+      voiceGenderMode = opts.voiceGenderMode;
+    }
+  }
+
+  /**
+   * Chọn giọng Nam / Nữ ngẫu nhiên cân bằng (tránh lặp quá 2 lần cùng 1 giới tính liên tiếp)
+   * giúp bàn chơi luôn rộn ràng cả giọng Nam lẫn giọng Nữ lộn xộn tự nhiên.
+   */
+  function pickMixedVoiceProfile(baseProfile) {
+    let nextGender;
+    if (!lastMixedGender) {
+      nextGender = Math.random() < 0.5 ? 'male' : 'female';
+    } else if (sameGenderStreak >= 2) {
+      nextGender = lastMixedGender === 'male' ? 'female' : 'male';
+    } else {
+      const flip = Math.random() < 0.64;
+      nextGender = flip ? (lastMixedGender === 'male' ? 'female' : 'male') : lastMixedGender;
+    }
+
+    if (nextGender === lastMixedGender) {
+      sameGenderStreak++;
+    } else {
+      lastMixedGender = nextGender;
+      sameGenderStreak = 1;
+    }
+
+    const pool = nextGender === 'female' ? MIXED_FEMALE_PROFILES : MIXED_MALE_PROFILES;
+    const variant = pool[Math.floor(Math.random() * pool.length)];
+    return Object.assign({}, baseProfile, variant);
+  }
+
+  /**
+   * Quy đổi cấu hình giọng đọc thực tế theo chế độ người chơi chọn:
+   * - 'mixed': Nam & Nữ đọc lộn xộn xen kẽ sinh động
+   * - 'male': Toàn bộ đọc giọng Nam
+   * - 'female': Toàn bộ đọc giọng Nữ
+   */
+  function resolveEffectiveProfile(rawProfile) {
+    const base = Object.assign({ gender: 'male', pitch: 1.0, rate: 1.18 }, rawProfile);
+    if (base.forceExactGender && (base.gender === 'male' || base.gender === 'female')) {
+      return base;
+    }
+    if (voiceGenderMode === 'mixed' || base.gender === 'mixed') {
+      return pickMixedVoiceProfile(base);
+    }
+    if (voiceGenderMode === 'female') {
+      base.gender = 'female';
+      if (typeof base.pitch !== 'number' || base.pitch < 1.12) {
+        base.pitch = 1.2;
+      }
+      return base;
+    }
+    base.gender = 'male';
+    if (typeof base.pitch !== 'number' || base.pitch > 1.12) {
+      base.pitch = 1.0;
+    }
+    return base;
   }
 
   /**
@@ -399,7 +470,7 @@
     if (list.length === 0) return;
 
     const genToken = stopGeneration;
-    const profile = Object.assign({ gender: 'male', pitch: 1.0, rate: 1.18 }, voiceProfile);
+    const profile = resolveEffectiveProfile(voiceProfile);
 
     const playNext = (index) => {
       if (genToken !== stopGeneration || index >= list.length || !voiceEnabled) return;
@@ -662,7 +733,8 @@
     // Không gọi stopAll() để câu tán gẫu / icon động phát chồng sống động cùng tiếng hô bài trên bàn!
     const genToken = stopGeneration;
     const delay = Math.max(0, leadInDelayMs);
-    const gender = baseVoiceProfile && baseVoiceProfile.gender === 'female' ? 'female' : 'male';
+    const resolvedProfile = resolveEffectiveProfile(baseVoiceProfile);
+    const gender = resolvedProfile.gender === 'female' ? 'female' : 'male';
 
     const run = () => {
       if (genToken !== stopGeneration || !voiceEnabled) return;
@@ -811,6 +883,7 @@
     deleteCustomClip,
     hasCustomClip,
     getStatusSummary,
-    classifyVietnameseVoiceGender
+    classifyVietnameseVoiceGender,
+    resolveEffectiveProfile
   };
 })(window);
