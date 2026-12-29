@@ -26,8 +26,15 @@
   let sfxEnabled = true;
   let bgmEnabled = false;
   let masterVolume = 0.85;
+  let hardwareUnlocked = false;
+  let sfxPreloaded = false;
 
-  // Pool HTMLAudioElement để phát nhiều hiệu ứng nhanh liên tiếp (chia bài, chọn bài)
+  // Bộ đệm Web Audio API (AudioBuffer) giúp phát âm thanh 0ms trên mọi điện thoại, iOS Safari & FB Messenger WebView
+  // kể cả trong setTimeout của lượt Bot mà không bị chặn NotAllowedError
+  const sfxBuffers = new Map();
+  const sfxLoadingPromises = new Map();
+
+  // Pool HTMLAudioElement dự phòng khi mở trực tiếp qua giao thức file:// ngoại tuyến
   const audioPools = {};
   const failedFiles = new Set();
 
@@ -42,15 +49,89 @@
     196.00, 261.63, 293.66, 349.23, 392.00, 440.00, 392.00, 293.66
   ];
 
+  function isHttpProtocol() {
+    const proto = global.location && global.location.protocol;
+    return proto === 'http:' || proto === 'https:';
+  }
+
   function ensureContext() {
     if (!audioCtx) {
       const Ctx = global.AudioContext || global.webkitAudioContext;
-      if (Ctx) audioCtx = new Ctx();
+      if (Ctx) {
+        try {
+          audioCtx = new Ctx();
+        } catch (_) {}
+      }
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
       audioCtx.resume().catch(() => {});
     }
     return audioCtx;
+  }
+
+  function decodeArrayBuffer(ctx, arrayBuf) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const onOk = (decoded) => {
+        if (!settled) {
+          settled = true;
+          resolve(decoded);
+        }
+      };
+      const onErr = (err) => {
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      };
+      try {
+        const maybePromise = ctx.decodeAudioData(arrayBuf, onOk, onErr);
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          maybePromise.then(onOk).catch(onErr);
+        }
+      } catch (e) {
+        onErr(e);
+      }
+    });
+  }
+
+  function loadSfxBuffer(name) {
+    if (sfxBuffers.has(name)) return Promise.resolve(sfxBuffers.get(name));
+    if (sfxLoadingPromises.has(name)) return sfxLoadingPromises.get(name);
+
+    const src = SFX_FILES[name];
+    const ctx = ensureContext();
+    if (!src || !ctx || !isHttpProtocol() || typeof global.fetch !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    const p = global
+      .fetch(src)
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.arrayBuffer();
+      })
+      .then((buf) => decodeArrayBuffer(ctx, buf))
+      .then((audioBuf) => {
+        sfxBuffers.set(name, audioBuf);
+        sfxLoadingPromises.delete(name);
+        return audioBuf;
+      })
+      .catch(() => {
+        sfxLoadingPromises.delete(name);
+        return null;
+      });
+
+    sfxLoadingPromises.set(name, p);
+    return p;
+  }
+
+  function preloadAllSfxBuffers() {
+    if (sfxPreloaded || !isHttpProtocol()) return;
+    sfxPreloaded = true;
+    Object.keys(SFX_FILES).forEach((name) => {
+      loadSfxBuffer(name);
+    });
   }
 
   function configure(opts) {
@@ -65,10 +146,73 @@
     }
   }
 
+  /**
+   * Mở khóa phần cứng âm thanh cho iOS Safari, Android Chrome & Facebook Messenger / Zalo In-App WebView.
+   * Phát 1 xung im lặng 1-sample trực tiếp trong thao tác chạm (touchend / click) để giữ AudioContext mở suốt phiên chơi.
+   */
   function unlock() {
-    ensureContext();
+    const ctx = ensureContext();
+    if (ctx) {
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_) {}
+
+      if (ctx.state === 'running') {
+        hardwareUnlocked = true;
+      } else if (typeof ctx.resume === 'function') {
+        ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') hardwareUnlocked = true;
+          })
+          .catch(() => {});
+      }
+    }
+
+    preloadAllSfxBuffers();
+    if (TLMN.Voice && typeof TLMN.Voice.onAudioUnlocked === 'function') {
+      TLMN.Voice.onAudioUnlocked();
+    }
     if (bgmEnabled && !bgmTimer) {
       startBgm();
+    }
+  }
+
+  function bindGlobalGestureUnlocker() {
+    if (typeof document === 'undefined') return;
+    const events = ['touchstart', 'touchend', 'mousedown', 'click', 'keydown'];
+    const onGesture = () => {
+      if (audioCtx && audioCtx.state === 'running' && hardwareUnlocked) return;
+      unlock();
+    };
+    events.forEach((evName) => {
+      document.addEventListener(evName, onGesture, { capture: true, passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && audioCtx && audioCtx.state !== 'running') {
+        hardwareUnlocked = false;
+      }
+    });
+  }
+
+  function playDecodedBuffer(audioBuf, volumeScale) {
+    const ctx = ensureContext();
+    if (!ctx || !audioBuf) return false;
+    try {
+      const source = ctx.createBufferSource();
+      const gainNode = ctx.createGain();
+      source.buffer = audioBuf;
+      gainNode.gain.setValueAtTime(Math.min(1, masterVolume * (volumeScale || 0.92)), ctx.currentTime);
+      source.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      source.start(0);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -79,6 +223,19 @@
   function play(name) {
     if (!sfxEnabled || masterVolume <= 0.01) return;
 
+    // 1. Ưu tiên phát qua Web Audio AudioBuffer đã giải mã sẵn (0ms, chạy hoàn hảo trên điện thoại & FB Messenger!)
+    if (sfxBuffers.has(name)) {
+      if (playDecodedBuffer(sfxBuffers.get(name), 0.92)) return;
+    }
+    if (isHttpProtocol() && SFX_FILES[name] && !failedFiles.has(name)) {
+      loadSfxBuffer(name).then((buf) => {
+        if (buf) playDecodedBuffer(buf, 0.92);
+        else playSynthFallback(name);
+      });
+      return;
+    }
+
+    // 2. Chế độ mở file:// cục bộ: dùng HTMLAudioElement
     const src = SFX_FILES[name];
     if (src && !failedFiles.has(name)) {
       try {
@@ -104,7 +261,8 @@
         if (p && typeof p.catch === 'function') {
           p.catch((err) => {
             if (err && err.name === 'NotAllowedError') {
-              return; // Chờ thao tác click đầu tiên của người chơi, không đánh dấu lỗi file
+              playSynthFallback(name);
+              return;
             }
             failedFiles.add(name);
             playSynthFallback(name);
@@ -462,9 +620,13 @@
     }
   }
 
+  bindGlobalGestureUnlocker();
+
   TLMN.Audio = {
     configure,
     unlock,
+    getContext: ensureContext,
+    decodeArrayBuffer,
     play,
     playEmoteSfx,
     startBgm,

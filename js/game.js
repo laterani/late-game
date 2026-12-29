@@ -907,6 +907,7 @@
     const byEmoteId = (QUICK_EMOTES || []).find((e) => e.id === clean.itemId);
     if (byEmoteId) {
       return {
+        voiceKey: byEmoteId.id,
         emoteId: byEmoteId.emoteId,
         svg: byEmoteId.svg,
         bubbleText: byEmoteId.bubbleText,
@@ -921,6 +922,7 @@
     if (byChatId) {
       const linkedEmote = (QUICK_EMOTES || []).find((e) => e.emoteId === byChatId.emoteId);
       return {
+        voiceKey: byChatId.id,
         emoteId: byChatId.emoteId,
         svg: linkedEmote ? linkedEmote.svg : '',
         bubbleText: byChatId.text,
@@ -931,6 +933,7 @@
 
     const fallbackEmote = (QUICK_EMOTES || []).find((e) => e.emoteId === clean.emoteId);
     return {
+      voiceKey: fallbackEmote ? fallbackEmote.id : '',
       emoteId: fallbackEmote ? fallbackEmote.emoteId : 'clap',
       svg: fallbackEmote ? fallbackEmote.svg : '',
       bubbleText: clean.text || (fallbackEmote ? fallbackEmote.bubbleText : ''),
@@ -988,8 +991,8 @@
     if (TLMN.Audio && typeof TLMN.Audio.playEmoteSfx === 'function') {
       TLMN.Audio.playEmoteSfx(spec.emoteId);
     }
-    if (spec.spokenText && TLMN.Voice && typeof TLMN.Voice.speakExpressive === 'function') {
-      TLMN.Voice.speakExpressive(spec.spokenText, getSeatVoiceProfile(seat), spec.emotion, 75);
+    if ((spec.voiceKey || spec.spokenText) && TLMN.Voice && typeof TLMN.Voice.speakExpressive === 'function') {
+      TLMN.Voice.speakExpressive(spec.voiceKey, spec.spokenText, getSeatVoiceProfile(seat), spec.emotion, 75);
     }
   }
 

@@ -105,16 +105,38 @@
     { key: 'new_round', category: 'Trạng thái', text: 'Chia bài!', note: 'Bắt đầu chia ván mới' }
   ];
 
+  // Các câu Tán gẫu nhanh, Icon động biểu cảm & Cờ Caro (đã thu sẵn MP3 Neural tiếng Việt bản xứ)
+  const EXTRA_VOICE_LINES = [
+    { key: 'caro_win', category: 'Cờ Caro', text: 'Thắng cờ rồi!' },
+    { key: 'caro_draw', category: 'Cờ Caro', text: 'Hòa cờ!' },
+    { key: 'emote_laugh', category: 'Biểu cảm', text: 'Há há há! Đỡ sao nổi!' },
+    { key: 'emote_cry', category: 'Biểu cảm', text: 'Hu hu hu... Bài đen quá trời ơi...' },
+    { key: 'emote_hurry', category: 'Biểu cảm', text: 'Đánh lẹ đi bạn ơi! Ngủ gật hả?' },
+    { key: 'emote_cool', category: 'Biểu cảm', text: 'Ái chà! Trình là đây chứ đâu!' },
+    { key: 'emote_tease', category: 'Biểu cảm', text: 'Lêu lêu! Có ngon thì chặt đi!' },
+    { key: 'emote_angry', category: 'Biểu cảm', text: 'Trời đất ơi! Cay thiệt chứ!' },
+    { key: 'emote_shock', category: 'Biểu cảm', text: 'Ối trời ơi! Hàng ở đâu ra lắm vậy?' },
+    { key: 'emote_clap', category: 'Biểu cảm', text: 'Hay quá bạn ơi! Quá đỉnh luôn!' },
+    { key: 'chat_hurry', category: 'Tán gẫu', text: 'Đánh lẹ đi bạn ơi!' },
+    { key: 'chat_pig', category: 'Tán gẫu', text: 'Cho mình xin con heo nha!' },
+    { key: 'chat_bad', category: 'Tán gẫu', text: 'Trời ơi... bài xấu quá trời luôn...' },
+    { key: 'chat_chop', category: 'Tán gẫu', text: 'Chặt đẹp luôn! Quá đã!' },
+    { key: 'chat_bomb', category: 'Tán gẫu', text: 'Coi chừng nha, mình có hàng đó!' },
+    { key: 'chat_win', category: 'Tán gẫu', text: 'Há há, ván này mình tới chắc rồi!' }
+  ];
+
   const VOICE_MAP = {};
   for (const item of VOICE_LINES) {
     VOICE_MAP[item.key] = item;
   }
+  for (const item of EXTRA_VOICE_LINES) {
+    VOICE_MAP[item.key] = item;
+  }
 
-  // Bật thành true (hoặc thêm mã câu vào AVAILABLE_MP3_KEYS) khi bạn đã chép file .mp3 vào thư mục male/ hoặc female/.
-  // Mặc định để false để bỏ qua bước thử tải file 404 trên GitHub Pages, giúp giọng đọc phát tức thì 0ms cùng lá bài.
+  // Toàn bộ 95 file MP3 giọng Nam (NamMinhNeural) & Nữ (HoaiMyNeural) bản xứ đã được đóng gói sẵn trong assets/voices/
   const HAS_PREBUILT_MP3 = {
-    male: false,
-    female: false
+    male: true,
+    female: true
   };
 
   const AVAILABLE_MP3_KEYS = {
@@ -124,6 +146,7 @@
 
   TLMN.VoiceManifest = {
     VOICE_LINES,
+    EXTRA_VOICE_LINES,
     VOICE_MAP,
     HAS_PREBUILT_MP3,
     AVAILABLE_MP3_KEYS

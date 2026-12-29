@@ -256,8 +256,30 @@ assert.strictEqual(
 );
 assert.strictEqual(Voice.classifyVietnameseVoiceGender('Microsoft An - Vietnamese (Vietnam)'), 'male');
 assert.strictEqual(Voice.classifyVietnameseVoiceGender('Samsung Vietnamese Male'), 'male');
-assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.male, false);
-assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.female, false);
+assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.male, true);
+assert.strictEqual(VoiceManifest.HAS_PREBUILT_MP3.female, true);
+
+// Giả lập trình duyệt CHỈ có giọng Tiếng Anh (không có giọng Việt) -> tuyệt đối không gọi TTS tiếng Anh đọc lớ lớ!
+let englishTtsCalled = false;
+global.speechSynthesis = {
+  getVoices: () => [
+    { name: 'Microsoft David - English (United States)', lang: 'en-US' },
+    { name: 'Samantha', lang: 'en-US' }
+  ],
+  speak: () => {
+    englishTtsCalled = true;
+  },
+  cancel: () => {}
+};
+Voice.init();
+assert.strictEqual(
+  Voice.hasNativeVietnameseSpeechVoice(),
+  false,
+  'Trình duyệt chỉ có giọng en-US thì hasNativeVietnameseSpeechVoice phải trả về false!'
+);
+Voice.speakExpressive('Câu không có MP3 thử nghiệm', { gender: 'male' }, 'laugh', 0);
+assert.strictEqual(englishTtsCalled, false, 'Tuyệt đối không được cho TTS tiếng Anh đọc chữ tiếng Việt!');
+delete global.speechSynthesis;
 
 // Kiểm tra bấm đúp lá 8 tự chọn cả Sảnh hoặc Đôi chứa lá 8
 const testHand = cards('3S 7C 8D 9H JS JC 2H');
@@ -535,6 +557,20 @@ for (const file of jsFiles) {
   }
 }
 assert.strictEqual(missingIds.length, 0, 'Phát hiện ID thiếu trong index.html: ' + missingIds.join(', '));
-console.log(`Đã xác thực cú pháp ${jsFiles.length} module client + server.js và ${htmlIds.size} phần tử DOM khớp 100%!`);
+
+const allVoiceKeys = Object.keys(VoiceManifest.VOICE_MAP);
+const missingMp3s = [];
+for (const gender of ['male', 'female']) {
+  for (const key of allVoiceKeys) {
+    const mp3File = path.join(rootDir, 'assets', 'voices', gender, `${key}.mp3`);
+    if (!fs.existsSync(mp3File) || fs.statSync(mp3File).size < 500) {
+      missingMp3s.push(`${gender}/${key}.mp3`);
+    }
+  }
+}
+assert.strictEqual(missingMp3s.length, 0, 'Thiếu file MP3 giọng đọc tiếng Việt: ' + missingMp3s.join(', '));
+console.log(
+  `Đã xác thực cú pháp ${jsFiles.length} module client + server.js, ${htmlIds.size} phần tử DOM và ${allVoiceKeys.length * 2} file MP3 giọng Việt khớp 100%!`
+);
 
 console.log('TẤT CẢ BÀI KIỂM THỬ ĐỀU THÀNH CÔNG 100%!');

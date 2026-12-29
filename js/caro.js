@@ -478,8 +478,8 @@
       if (!isBotWin && TLMN.Effects) TLMN.Effects.spawnVictoryConfetti(28);
       if (TLMN.Voice) {
         TLMN.Voice.speakSequence(
-          { key: '', text: `${winnerName} thắng!` },
-          { gender: symbol === 'O' ? 'female' : 'male', pitch: 1.05, rate: 1.18 }
+          { key: 'caro_win', text: 'Thắng cờ rồi!' },
+          { gender: symbol === 'O' ? 'female' : 'male', pitch: 1.0, rate: 1.16 }
         );
       }
 
@@ -492,7 +492,7 @@
       renderBoardGrid();
       if (TLMN.Audio) TLMN.Audio.play('pass');
       if (TLMN.Voice) {
-        TLMN.Voice.speakSequence({ key: '', text: 'Hòa cờ!' }, { gender: 'male', pitch: 1.0, rate: 1.15 });
+        TLMN.Voice.speakSequence({ key: 'caro_draw', text: 'Hòa cờ!' }, { gender: 'male', pitch: 1.0, rate: 1.15 });
       }
       updateSidebarUI('🤝 Ván cờ Hòa!', 'draw');
       return;
