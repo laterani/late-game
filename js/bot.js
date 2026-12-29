@@ -947,11 +947,113 @@
     return multiCombos;
   }
 
+  /**
+   * Trả về danh sách các hình thái tổ hợp thông minh xoay quanh lá `anchorCard` khi người chơi bấm chọn lá bài khác:
+   * - Tự động gom Sảnh / Đôi / Ba con / Hàng hợp lệ tốt nhất chứa `anchorCard` lên đầu, kèm phương án Lẻ để xoay vòng.
+   * - Nếu người chơi vừa từ chối/hạ hình thái `previousShapeKey` (ví dụ vừa hạ Sảnh 7-8-9 rồi bấm vào lá 9 hoặc 7),
+   *   tự động đẩy hình thái khác (Đôi 9 hoặc Lẻ) lên vị trí số 1 để không lặp lại đúng bộ vừa bị từ chối!
+   */
+  function getSmartChoicesForCard(playerHand, anchorCard, currentCombo, options) {
+    if (!anchorCard || !Array.isArray(playerHand) || playerHand.length === 0) return [];
+    const opts = Object.assign({ previousShapeKey: '' }, options);
+    const anchorPower = anchorCard.power;
+
+    const allRanked = suggestMovesForPlayer(playerHand, currentCombo, opts);
+    const validContaining = allRanked.filter((m) => m.cards.some((c) => c.power === anchorPower));
+    const makeShapeKey = (combo) => `${combo.type}:${combo.length}:${combo.rankIndex}`;
+
+    if (validContaining.length > 0) {
+      const uniqueShapes = [];
+      const seenShapes = new Set();
+      for (const m of validContaining) {
+        const sk = makeShapeKey(m);
+        if (!seenShapes.has(sk)) {
+          seenShapes.add(sk);
+          uniqueShapes.push(m);
+        }
+      }
+
+      // Khi mở vòng mới: Ưu tiên đưa các bộ nhiều lá tự nhiên (Sảnh / Đôi / Sám) lên trước lá Lẻ đơn độc
+      if (!currentCombo && uniqueShapes.length > 1) {
+        const plan = partitionHand(playerHand);
+        const naturalShapes = new Set(
+          [
+            ...plan.groups.specials,
+            ...plan.groups.straights,
+            ...plan.groups.triples,
+            ...plan.groups.pairs,
+            ...plan.pigCombos.filter((p) => p.length >= 2)
+          ].map(makeShapeKey)
+        );
+
+        uniqueShapes.sort((a, b) => {
+          const aMulti = a.length >= 2 ? 1 : 0;
+          const bMulti = b.length >= 2 ? 1 : 0;
+          if (aMulti !== bMulti) return bMulti - aMulti;
+          const aNat = naturalShapes.has(makeShapeKey(a)) ? 1 : 0;
+          const bNat = naturalShapes.has(makeShapeKey(b)) ? 1 : 0;
+          if (aNat !== bNat) return bNat - aNat;
+          return 0;
+        });
+      }
+
+      // Nếu hình thái đứng đầu trùng với bộ gợi ý mà người chơi vừa từ chối/đổi ý -> đẩy phương án khác lên đầu!
+      if (
+        opts.previousShapeKey &&
+        uniqueShapes.length > 1 &&
+        makeShapeKey(uniqueShapes[0]) === opts.previousShapeKey
+      ) {
+        const skipped = uniqueShapes.shift();
+        const singleIdx = uniqueShapes.findIndex((x) => x.length === 1);
+        if (singleIdx >= 0) {
+          uniqueShapes.splice(singleIdx, 0, skipped);
+        } else {
+          uniqueShapes.push(skipped);
+        }
+      }
+
+      return uniqueShapes;
+    }
+
+    // Trường hợp lá người chơi bấm không có bộ nào thắng được bài trên bàn:
+    // Nhô bộ tự nhiên cùng loại (ví dụ Đôi / Sảnh) của lá đó để người chơi thấy rõ, lần bấm kế tiếp sẽ tự hạ xuống hết
+    if (currentCombo && currentCombo.length >= 2) {
+      const openCombos = suggestMovesForPlayer(
+        playerHand,
+        null,
+        Object.assign({}, opts, { mustIncludeThreeSpades: false })
+      ).filter(
+        (m) =>
+          m.cards.some((c) => c.power === anchorPower) &&
+          m.type === currentCombo.type &&
+          m.length === currentCombo.length
+      );
+      if (openCombos.length > 0) {
+        return [openCombos[0]];
+      }
+    }
+
+    const openNatural = !currentCombo
+      ? []
+      : suggestMovesForPlayer(
+          playerHand,
+          null,
+          Object.assign({}, opts, { mustIncludeThreeSpades: false })
+        ).filter((m) => m.length >= 2 && m.cards.some((c) => c.power === anchorPower));
+    if (openNatural.length > 0 && (!currentCombo || currentCombo.length >= 2)) {
+      return [openNatural[0]];
+    }
+
+    const singleFallback = TLMN.Rules.analyzeCombo([anchorCard]);
+    return singleFallback.valid ? [singleFallback] : [];
+  }
+
   TLMN.Bot = {
     partitionHand,
     analyzeComboDominance,
     decideMove,
     suggestMovesForPlayer,
-    findSmartCombosForCard
+    findSmartCombosForCard,
+    getSmartChoicesForCard
   };
 })(window);

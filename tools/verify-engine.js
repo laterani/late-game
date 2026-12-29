@@ -534,6 +534,26 @@ const preserveAceSug = Bot.suggestMovesForPlayer(preserveAcePairHand, null, {});
 assert.strictEqual(preserveAceSug[0].type, COMBO_TYPES.STRAIGHT);
 assert.strictEqual(preserveAceSug[0].length, 4, 'Giữa ván phải gợi ý sảnh 10-J-Q-K (4 lá) để bảo toàn Đôi Át!');
 
+// 7) Khi người chơi không đánh bộ gợi ý đầu (Sảnh 7-8-9) mà bấm sang con khác (Đôi 5 hoặc Đôi 9) -> phải tự gợi ý theo Đôi / Sảnh mới của con vừa chọn!
+const switchHand = cards('3S 5C 5D 7C 8D 9S 9H');
+const switchToFive = Bot.getSmartChoicesForCard(switchHand, card('5C'), null, {
+  previousShapeKey: 'STRAIGHT:3:6'
+});
+assert.strictEqual(switchToFive[0].type, COMBO_TYPES.PAIR, 'Bấm sang lá 5 phải tự gợi ý ngay Đôi 5!');
+const switchToNinePair = Bot.getSmartChoicesForCard(switchHand, card('9H'), null, {
+  previousShapeKey: 'STRAIGHT:3:6'
+});
+assert.strictEqual(
+  switchToNinePair[0].type,
+  COMBO_TYPES.PAIR,
+  'Đang nhô Sảnh 7-8-9♠ mà bấm sang 9♥ phải tự hạ sảnh cũ và gợi ý ngay Đôi 9!'
+);
+assert.strictEqual(
+  switchToNinePair[switchToNinePair.length - 1].type,
+  COMBO_TYPES.SINGLE,
+  'Danh sách xoay vòng của lá bài phải bao gồm cả phương án đánh Lẻ trước khi hạ hết!'
+);
+
 console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');

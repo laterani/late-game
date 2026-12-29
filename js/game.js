@@ -48,6 +48,10 @@
     playedCardsHistory: [],
     chopHistory: [],
     selectedPowers: new Set(),
+    isAutoSuggested: false,
+    suggestAnchorPower: null,
+    suggestCycleIdx: 0,
+    lastDismissedShapeKey: '',
     sortMode: 'rank', // 'rank' | 'group'
     lastAutoSuggestTurnKey: '',
     lastTurnHadValidMove: true,
@@ -116,7 +120,7 @@
     state.playedCardsHistory = [];
     state.chopHistory = [];
     state.roundEndReveal = null;
-    state.selectedPowers.clear();
+    clearSelectionState(true);
     state.lastAutoSuggestTurnKey = '';
 
     syncHostToGuests({ type: 'WAITING_START' });
@@ -298,13 +302,19 @@
     // Phím tắt bàn phím cho Tiến Lên Miền Nam (Mục #4)
     document.addEventListener('keydown', handleTlmnKeydown);
 
-    // Bỏ chọn nhanh khi click vào khoảng trống mặt bàn nỉ
+    // Bỏ chọn / hạ toàn bộ gợi ý ngay khi click vào bất kỳ khoảng trống nào trên mặt bàn nỉ
     document.getElementById('poker-table').addEventListener('click', (e) => {
-      if (e.target.id === 'poker-table' || e.target.id === 'center-play-zone') {
-        if (state.selectedPowers.size > 0) {
-          state.selectedPowers.clear();
-          refreshAllUI();
-        }
+      const clickedInteractive =
+        e.target &&
+        e.target.closest &&
+        e.target.closest('.playing-card, button, select, input, label, details, summary, .player-plaque');
+      if (!clickedInteractive && state.selectedPowers.size > 0) {
+        const myHand = getLocalPlayerHand();
+        const dismissedShape = getCurrentSelectedShapeKey(myHand);
+        clearSelectionState(false);
+        state.lastDismissedShapeKey = dismissedShape;
+        TLMN.Audio.play('click');
+        refreshAllUI();
       }
     });
 
@@ -590,7 +600,9 @@
       }
       if (state.selectedPowers.size > 0) {
         e.preventDefault();
-        state.selectedPowers.clear();
+        const dismissedShape = getCurrentSelectedShapeKey(getLocalPlayerHand());
+        clearSelectionState(false);
+        state.lastDismissedShapeKey = dismissedShape;
         TLMN.Audio.play('click');
         refreshAllUI();
       }
@@ -1121,7 +1133,7 @@
     });
 
     if (seat === 0) {
-      state.selectedPowers.clear();
+      clearSelectionState(true);
     }
 
     if (smallestMove) {
@@ -1233,7 +1245,7 @@
     state.playedCardsHistory = [];
     state.chopHistory = [];
     state.roundEndReveal = null;
-    state.selectedPowers.clear();
+    clearSelectionState(true);
     state.lastAutoSuggestTurnKey = '';
 
     if (state.isFirstRoundOfSession || state.lastWinnerSeat < 0 || state.lastWinnerSeat > 3) {
@@ -1286,7 +1298,7 @@
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
     state.lastWinnerSeat = winnerSeat;
-    state.selectedPowers.clear();
+    clearSelectionState(true);
 
     const winner = state.seats[winnerSeat];
     TLMN.Audio.play(winnerSeat === 0 ? 'win' : 'lose');
@@ -1336,7 +1348,7 @@
         action: 'PLAY',
         cardPowers: powers
       });
-      state.selectedPowers.clear();
+      clearSelectionState(true);
       return;
     }
 
@@ -1357,7 +1369,7 @@
     );
     const rects = selectedDomNodes.map((n) => n.getBoundingClientRect());
 
-    state.selectedPowers.clear();
+    clearSelectionState(true);
     executePlayCards(0, Object.assign({}, combo, { isChop: check.isChop, chopType: check.chopType }), rects);
   }
 
@@ -1384,7 +1396,7 @@
     if (mp.mode === 'guest') {
       if (guestViewSnapshot && guestViewSnapshot.isWaitingNextRound) return;
       TLMN.Multiplayer.sendToHost({ type: 'PLAYER_ACTION', action: 'PASS' });
-      state.selectedPowers.clear();
+      clearSelectionState(true);
       return;
     }
 
@@ -1396,7 +1408,7 @@
     if (state.phase !== 'PLAYING' || state.currentTurnSeat !== 0 || (!state.currentCombo && !stuckOnOpenTrick)) {
       return;
     }
-    state.selectedPowers.clear();
+    clearSelectionState(true);
     executePassTurn(0);
   }
 
@@ -1666,7 +1678,7 @@
     state.phase = 'FINISHED';
     state.resultModalDismissed = false;
     state.isFirstRoundOfSession = false;
-    state.selectedPowers.clear();
+    clearSelectionState(true);
 
     const firstWinnerSeat = state.finishOrder[0];
     state.lastWinnerSeat = firstWinnerSeat;
@@ -1837,46 +1849,132 @@
     }
   }
 
-  // ================= SẮP XẾP & BẤM ĐÚP CHỌN BỘ =================
+  // ================= GỢI Ý ĐỘNG THEO LÁ BÀI & SẮP XẾP =================
 
-  function handleDoubleClickCard(anchorCard) {
-    const myHand = getLocalPlayerHand();
-    if (!anchorCard || myHand.length === 0) return;
-
-    const targetCombo = getLocalCurrentCombo();
-    const hasPassed = getLocalHasPassed();
-    const must3S = getLocalMustInclude3Spades();
-    const noPigLast = getLocalNoPigLast();
-
-    const candidates = TLMN.Bot.findSmartCombosForCard(myHand, anchorCard, targetCombo, {
-      hasPassedInTrick: hasPassed,
-      mustIncludeThreeSpades: must3S,
-      noPigLast,
-      handSize: myHand.length,
-      opponentCardCounts: getLocalOpponentCardCounts(),
-      playedCardsHistory: getLocalPlayedCardsHistory()
-    });
-
-    if (candidates.length === 0) return;
-
-    const curSig = Array.from(state.selectedPowers)
-      .sort((a, b) => a - b)
-      .join(',');
-
-    let chosen = candidates[0];
-    for (let i = 0; i < candidates.length; i++) {
-      const sig = candidates[i].cards
-        .map((c) => c.power)
-        .sort((a, b) => a - b)
-        .join(',');
-      if (sig === curSig) {
-        chosen = candidates[(i + 1) % candidates.length];
-        break;
-      }
+  function clearSelectionState(resetDismissedMemory) {
+    state.selectedPowers.clear();
+    state.isAutoSuggested = false;
+    state.suggestAnchorPower = null;
+    state.suggestCycleIdx = 0;
+    if (resetDismissedMemory) {
+      state.lastDismissedShapeKey = '';
     }
+  }
+
+  function getCurrentSelectedShapeKey(hand) {
+    if (!state.selectedPowers || state.selectedPowers.size === 0 || !Array.isArray(hand)) return '';
+    const cards = hand.filter((c) => state.selectedPowers.has(c.power));
+    if (cards.length === 0) return '';
+    const combo = TLMN.Rules.analyzeCombo(cards);
+    return combo.valid ? `${combo.type}:${combo.length}:${combo.rankIndex}` : '';
+  }
+
+  function buildSmartChoicesForAnchor(hand, anchorCard, previousShapeKey) {
+    return TLMN.Bot.getSmartChoicesForCard(hand, anchorCard, getLocalCurrentCombo(), {
+      hasPassedInTrick: getLocalHasPassed(),
+      mustIncludeThreeSpades: getLocalMustInclude3Spades(),
+      noPigLast: getLocalNoPigLast(),
+      handSize: hand.length,
+      opponentCardCounts: getLocalOpponentCardCounts(),
+      playedCardsHistory: getLocalPlayedCardsHistory(),
+      previousShapeKey: previousShapeKey || ''
+    });
+  }
+
+  function applySmartSuggestionForAnchor(hand, anchorCard, previousShapeKey) {
+    const choices = buildSmartChoicesForAnchor(hand, anchorCard, previousShapeKey);
+    if (choices.length === 0) {
+      clearSelectionState(false);
+      return;
+    }
+    state.selectedPowers = new Set(choices[0].cards.map((c) => c.power));
+    state.isAutoSuggested = true;
+    state.suggestAnchorPower = anchorCard.power;
+    state.suggestCycleIdx = 0;
+    state.lastDismissedShapeKey = previousShapeKey || '';
+  }
+
+  /**
+   * Xử lý thông minh khi người chơi click vào 1 lá bài trên tay:
+   * - Nếu đang có bộ gợi ý mà bấm vào con đang nhô để hủy -> Tự động hạ xuống hết toàn bộ!
+   * - Nếu bấm sang con khác -> Tự động hạ toàn bộ bộ gợi ý cũ xuống hết và gợi ý ngay Đôi / Sảnh / Bộ mới của con vừa chọn!
+   * - Nếu bấm tiếp vào chính con vừa chọn -> Xoay vòng qua các bộ khác (Sảnh -> Đôi -> Lẻ -> Hạ xuống hết).
+   */
+  function handleSmartCardClick(card) {
+    const myHand = getLocalPlayerHand();
+    if (!card || myHand.length === 0) return;
 
     TLMN.Audio.play('click');
-    state.selectedPowers = new Set(chosen.cards.map((c) => c.power));
+
+    if (state.isAutoSuggested) {
+      // 1. Bấm lại chính lá neo (anchor) vừa chọn -> xoay vòng qua các kiểu bộ khác của lá này rồi hạ hết
+      if (state.suggestAnchorPower === card.power) {
+        const choices = buildSmartChoicesForAnchor(myHand, card, state.lastDismissedShapeKey);
+        const nextIdx = state.suggestCycleIdx + 1;
+        if (nextIdx < choices.length) {
+          state.suggestCycleIdx = nextIdx;
+          state.selectedPowers = new Set(choices[nextIdx].cards.map((c) => c.power));
+        } else {
+          const dismissedShape = getCurrentSelectedShapeKey(myHand);
+          clearSelectionState(false);
+          state.lastDismissedShapeKey = dismissedShape;
+        }
+        refreshAllUI();
+        return;
+      }
+
+      // 2. Không muốn đánh bộ hệ thống tự gợi ý, bấm vào lá trong bộ gợi ý -> Hạ toàn bộ bộ gợi ý xuống hết!
+      if (state.selectedPowers.has(card.power)) {
+        const dismissedShape = getCurrentSelectedShapeKey(myHand);
+        clearSelectionState(false);
+        state.lastDismissedShapeKey = dismissedShape;
+        refreshAllUI();
+        return;
+      }
+
+      // 3. Bấm chọn sang CON KHÁC -> Hạ sạch bộ gợi ý cũ xuống hết và tự động gợi ý theo Đôi / Sảnh khác của con vừa chọn!
+      const rejectedShape = getCurrentSelectedShapeKey(myHand);
+      clearSelectionState(false);
+      applySmartSuggestionForAnchor(myHand, card, rejectedShape);
+      refreshAllUI();
+      return;
+    }
+
+    // 4. Chưa có lá nào nhô -> Tự động gợi ý Đôi / Sảnh / Bộ tối ưu nhất chứa lá vừa chọn
+    if (state.selectedPowers.size === 0) {
+      applySmartSuggestionForAnchor(myHand, card, state.lastDismissedShapeKey);
+      refreshAllUI();
+      return;
+    }
+
+    // 5. Trường hợp đang tự quét chọn nhiều lá bằng tay (drag-sweep):
+    if (state.selectedPowers.has(card.power)) {
+      state.selectedPowers.delete(card.power);
+      if (state.selectedPowers.size === 0) {
+        clearSelectionState(false);
+      }
+      refreshAllUI();
+      return;
+    }
+
+    const candidateCards = myHand.filter((c) => state.selectedPowers.has(c.power) || c.power === card.power);
+    const candCombo = TLMN.Rules.analyzeCombo(candidateCards);
+    const candCheck = candCombo.valid
+      ? TLMN.Rules.canBeatCombo(candCombo, getLocalCurrentCombo(), {
+          hasPassedInTrick: getLocalHasPassed(),
+          mustIncludeThreeSpades: getLocalMustInclude3Spades(),
+          noPigLast: getLocalNoPigLast(),
+          handSize: myHand.length
+        })
+      : { ok: false };
+
+    if (candCombo.valid && candCheck.ok) {
+      state.selectedPowers.add(card.power);
+    } else {
+      const rejectedShape = getCurrentSelectedShapeKey(myHand);
+      clearSelectionState(false);
+      applySmartSuggestionForAnchor(myHand, card, rejectedShape);
+    }
     refreshAllUI();
   }
 
@@ -2314,10 +2412,12 @@
         }
 
         if (!keepPreSelected) {
+          clearSelectionState(true);
           if (suggestions.length > 0) {
             state.selectedPowers = new Set(suggestions[0].cards.map((c) => c.power));
-          } else {
-            state.selectedPowers.clear();
+            state.isAutoSuggested = true;
+            state.suggestAnchorPower = null;
+            state.suggestCycleIdx = 0;
           }
         }
       }
@@ -2325,15 +2425,16 @@
 
     TLMN.UI.renderPlayerHand(myHand, state.selectedPowers, {
       onToggleCard: (card) => {
-        TLMN.Audio.play('click');
-        if (state.selectedPowers.has(card.power)) {
-          state.selectedPowers.delete(card.power);
-        } else {
-          state.selectedPowers.add(card.power);
-        }
-        refreshAllUI();
+        handleSmartCardClick(card);
       },
-      onSetCardSelected: (power, shouldSelect) => {
+      onSetCardSelected: (power, shouldSelect, isFirstOfSweep) => {
+        if (isFirstOfSweep && state.isAutoSuggested && shouldSelect) {
+          // Khi người chơi bắt đầu lướt chọn dải bài mới -> hạ bộ gợi ý cũ xuống trước!
+          clearSelectionState(true);
+        } else {
+          state.isAutoSuggested = false;
+          state.suggestAnchorPower = null;
+        }
         const changed = shouldSelect
           ? !state.selectedPowers.has(power)
           : state.selectedPowers.has(power);
@@ -2342,9 +2443,6 @@
         else state.selectedPowers.delete(power);
         TLMN.Audio.play('click');
         refreshAllUI();
-      },
-      onDoubleClickCard: (card) => {
-        handleDoubleClickCard(card);
       }
     });
 

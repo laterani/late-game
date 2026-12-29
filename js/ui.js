@@ -384,14 +384,14 @@
         dragSelect.didSweepMultiple = true;
         dragSelect.touchedPowers.add(dragSelect.startPower);
         if (typeof currentHandCallbacks.onSetCardSelected === 'function') {
-          currentHandCallbacks.onSetCardSelected(dragSelect.startPower, dragSelect.targetSelected);
+          currentHandCallbacks.onSetCardSelected(dragSelect.startPower, dragSelect.targetSelected, true);
         }
       }
 
       if (dragSelect.didSweepMultiple && !dragSelect.touchedPowers.has(power)) {
         dragSelect.touchedPowers.add(power);
         if (typeof currentHandCallbacks.onSetCardSelected === 'function') {
-          currentHandCallbacks.onSetCardSelected(power, dragSelect.targetSelected);
+          currentHandCallbacks.onSetCardSelected(power, dragSelect.targetSelected, false);
         }
       }
     });
