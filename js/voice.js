@@ -5,8 +5,10 @@
  * - Ưu tiên 3 (Dự phòng tự động): Web Speech API (`speechSynthesis`) giọng tiếng Việt (`vi-VN`),
  *   tự phân tách giọng Nam (Microsoft An / NamMinh) và giọng Nữ (Google Tiếng Việt / HoaiMy)
  *   cùng cao độ (pitch) & tốc độ (rate) riêng cho từng bot.
- * - Tuyệt đối KHÔNG để giọng đọc chồng chéo: Luôn ngắt câu cũ khi có lượt mới, và nối chuỗi tuần tự
- *   nếu trong cùng 1 lượt có 2 thông báo (ví dụ: "Át!" -> "Còn một lá!").
+ * - Hỗ trợ PHÁT CHỒNG ĐA LUỒNG (Polyphonic Mixing) qua Web Audio API kèm bộ cân bằng âm lượng (DynamicsCompressor):
+ *   Khi nhịp đánh nhanh (2–4 người đánh/bỏ lượt hoặc chat biểu cảm liên tiếp), các câu hô bài được phát chồng tự nhiên
+ *   như sòng bài ngoài đời thật, tuyệt đối KHÔNG ngắt cụt câu đang đọc dở của lượt trước!
+ *   Riêng chuỗi 2 thông báo của cùng 1 người trong 1 nước đi (ví dụ: "Át!" -> "Còn một lá!") vẫn nối tiếp mượt mà.
  */
 (function (global) {
   'use strict';
@@ -15,11 +17,13 @@
 
   let voiceEnabled = true;
   let masterVolume = 0.85;
-  let activeAudio = null;
-  let activeBufferSource = null;
-  let sharedHtmlAudioEl = null;
-  let currentSequenceToken = 0;
-  let expressiveDelayTimer = null;
+  const activeBufferSources = new Set();
+  const activeHtmlAudios = new Set();
+  const htmlAudioPool = [];
+  const pendingTimers = new Set();
+  let voiceCompressor = null;
+  let voiceCompressorCtx = null;
+  let stopGeneration = 0; // Chỉ tăng khi người dùng tắt Giọng đọc hoặc chuyển tab game (stopAll)
   let commonClipsWarmed = false;
 
   // Cache trạng thái file MP3 & AudioBuffer đã giải mã (cắt sẵn khoảng lặng đầu/cuối để khớp 0ms với lá bài)
@@ -56,11 +60,14 @@
    * - Nạp ngầm vào RAM các câu đọc bài phổ biến nhất để tốc độ phát 0ms trên mọi điện thoại & FB Messenger
    */
   function onAudioUnlocked() {
-    if (!sharedHtmlAudioEl && typeof Audio === 'function') {
-      try {
-        sharedHtmlAudioEl = new Audio();
-        sharedHtmlAudioEl.preload = 'auto';
-      } catch (_) {}
+    if (htmlAudioPool.length === 0 && typeof Audio === 'function') {
+      for (let i = 0; i < 4; i++) {
+        try {
+          const el = new Audio();
+          el.preload = 'auto';
+          htmlAudioPool.push(el);
+        } catch (_) {}
+      }
     }
     warmCommonVoiceClips();
   }
@@ -176,34 +183,59 @@
   }
 
   /**
-   * Dừng toàn bộ âm thanh giọng đọc hiện tại ngay lập tức (chống chồng chéo)
+   * Chỉ dừng toàn bộ âm thanh đang phát khi người chơi chủ động TẮT Giọng đọc hoặc chuyển sang game khác
    */
   function stopAll() {
-    currentSequenceToken++;
-    if (expressiveDelayTimer) {
-      global.clearTimeout(expressiveDelayTimer);
-      expressiveDelayTimer = null;
+    stopGeneration++;
+    for (const timerId of Array.from(pendingTimers)) {
+      global.clearTimeout(timerId);
     }
-    if (activeBufferSource) {
+    pendingTimers.clear();
+
+    for (const src of Array.from(activeBufferSources)) {
       try {
-        activeBufferSource.onended = null;
-        activeBufferSource.stop(0);
+        src.onended = null;
+        src.stop(0);
       } catch (_) {}
-      activeBufferSource = null;
     }
-    if (activeAudio) {
+    activeBufferSources.clear();
+
+    for (const audio of Array.from(activeHtmlAudios)) {
       try {
-        activeAudio.onended = null;
-        activeAudio.pause();
-        activeAudio.currentTime = 0;
+        audio.onended = null;
+        audio.pause();
+        audio.currentTime = 0;
       } catch (_) {}
-      activeAudio = null;
     }
+    activeHtmlAudios.clear();
+
     if (global.speechSynthesis) {
       try {
         global.speechSynthesis.cancel();
       } catch (_) {}
     }
+  }
+
+  function getVoiceOutputDestination(ctx) {
+    if (!ctx) return null;
+    if (voiceCompressor && voiceCompressorCtx === ctx) {
+      return voiceCompressor;
+    }
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      try {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-9, ctx.currentTime);
+        comp.knee.setValueAtTime(14, ctx.currentTime);
+        comp.ratio.setValueAtTime(3.5, ctx.currentTime);
+        comp.attack.setValueAtTime(0.003, ctx.currentTime);
+        comp.release.setValueAtTime(0.14, ctx.currentTime);
+        comp.connect(ctx.destination);
+        voiceCompressor = comp;
+        voiceCompressorCtx = ctx;
+        return comp;
+      } catch (_) {}
+    }
+    return ctx.destination;
   }
 
   /**
@@ -291,9 +323,9 @@
     return p;
   }
 
-  function playViaWebAudioBuffer(audioBuf, profile, token) {
+  function playViaWebAudioBuffer(audioBuf, profile, genToken) {
     return new Promise((resolve) => {
-      if (!audioBuf || token !== currentSequenceToken || !TLMN.Audio) {
+      if (!audioBuf || genToken !== stopGeneration || !TLMN.Audio) {
         resolve('aborted');
         return;
       }
@@ -307,15 +339,15 @@
       }
 
       let settled = false;
+      let source = null;
       const finish = (status) => {
         if (!settled) {
           settled = true;
-          if (activeBufferSource === source) activeBufferSource = null;
+          if (source) activeBufferSources.delete(source);
           resolve(status);
         }
       };
 
-      let source = null;
       try {
         source = ctx.createBufferSource();
         const gainNode = ctx.createGain();
@@ -342,9 +374,10 @@
         source.playbackRate.setValueAtTime(playbackRate, ctx.currentTime);
         gainNode.gain.setValueAtTime(Math.min(1, masterVolume * 1.05), ctx.currentTime);
 
+        const outDest = getVoiceOutputDestination(ctx) || ctx.destination;
         source.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        activeBufferSource = source;
+        gainNode.connect(outDest);
+        activeBufferSources.add(source);
 
         source.onended = () => finish('played');
         source.start(0);
@@ -355,7 +388,8 @@
   }
 
   /**
-   * Phát 1 hoặc chuỗi câu thoại tuần tự, đảm bảo KHÔNG BAO GIỜ chồng chéo.
+   * Phát 1 hoặc chuỗi câu thoại của một lượt đánh.
+   * Cho phép PHÁT CHỒNG TỰ NHIÊN giữa các người chơi khi đánh nhanh (không ngắt cụt câu đang phát của người trước!).
    * @param {Array<{key: string, text?: string}>|{key: string, text?: string}} items
    * @param {Object} voiceProfile - { gender: 'male'|'female', pitch: 1.0, rate: 1.16 }
    */
@@ -364,13 +398,11 @@
     const list = Array.isArray(items) ? items.filter(Boolean) : [items].filter(Boolean);
     if (list.length === 0) return;
 
-    // Ngắt giọng cũ của lượt trước ngay lập tức
-    stopAll();
-    const token = currentSequenceToken;
+    const genToken = stopGeneration;
     const profile = Object.assign({ gender: 'male', pitch: 1.0, rate: 1.18 }, voiceProfile);
 
     const playNext = (index) => {
-      if (token !== currentSequenceToken || index >= list.length || !voiceEnabled) return;
+      if (genToken !== stopGeneration || index >= list.length || !voiceEnabled) return;
       const item = list[index];
       const manifestEntry = TLMN.VoiceManifest.VOICE_MAP[item.key];
       const phrase = item.text || (manifestEntry ? manifestEntry.text : '');
@@ -379,9 +411,13 @@
         return;
       }
 
-      playSingleClip(item.key, phrase, profile, token).then(() => {
-        if (token === currentSequenceToken && index + 1 < list.length) {
-          global.setTimeout(() => playNext(index + 1), 65);
+      playSingleClip(item.key, phrase, profile, genToken).then(() => {
+        if (genToken === stopGeneration && index + 1 < list.length) {
+          const tid = global.setTimeout(() => {
+            pendingTimers.delete(tid);
+            playNext(index + 1);
+          }, 45);
+          pendingTimers.add(tid);
         }
       });
     };
@@ -390,22 +426,22 @@
   }
 
   /**
-   * Phát 1 clip đơn lẻ:
+   * Phát 1 clip đơn lẻ (hỗ trợ phát chồng nhiều kênh cùng lúc):
    * 1. Bản thu Micro cá nhân trong IndexedDB
-   * 2. File MP3 tiếng Việt bản xứ qua Web Audio API AudioBuffer (chạy 100% trên iOS/Android/FB Messenger/mọi trình duyệt)
-   * 3. Thẻ HTMLAudioElement khi mở trực tiếp file:// trên máy tính
-   * 4. Dự phòng Web Speech API CHỈ KHI máy thực sự có giọng tiếng Việt (vi-VN) — tuyệt đối không dùng giọng tiếng Anh đọc lớ lớ!
+   * 2. File MP3 tiếng Việt bản xứ qua Web Audio API AudioBuffer (chạy đa luồng 0ms trên mọi thiết bị & FB Messenger)
+   * 3. Pool HTMLAudioElement đa kênh khi mở trực tiếp file:// trên máy tính
+   * 4. Dự phòng Web Speech API CHỈ KHI máy thực sự có giọng tiếng Việt (vi-VN)
    */
-  function playSingleClip(clipKey, fallbackText, profile, token) {
+  function playSingleClip(clipKey, fallbackText, profile, genToken) {
     return new Promise((resolve) => {
       const gender = profile.gender === 'female' ? 'female' : 'male';
       const fullKey = `${gender}/${clipKey}`;
 
       // 1. Kiểm tra bản thu âm người dùng tự thu trong IndexedDB
       if (clipKey && customBlobUrls.has(fullKey)) {
-        playHtmlAudioUrl(customBlobUrls.get(fullKey), profile, token).then((result) => {
+        playHtmlAudioUrl(customBlobUrls.get(fullKey), profile, genToken).then((result) => {
           if (result === 'played') resolve();
-          else speakWithWebSpeech(fallbackText, profile, token).then(resolve);
+          else speakWithWebSpeech(fallbackText, profile, genToken).then(resolve);
         });
         return;
       }
@@ -414,28 +450,28 @@
       if (shouldTryPrebuiltMp3(gender, clipKey) && mp3Availability.get(fullKey) !== 'missing') {
         if (isHttpProtocol()) {
           loadAndDecodeMp3(gender, clipKey).then((audioBuf) => {
-            if (token !== currentSequenceToken) {
+            if (genToken !== stopGeneration) {
               resolve();
               return;
             }
             if (audioBuf) {
-              playViaWebAudioBuffer(audioBuf, profile, token).then((res) => {
-                if (res === 'played' || token !== currentSequenceToken) {
+              playViaWebAudioBuffer(audioBuf, profile, genToken).then((res) => {
+                if (res === 'played' || genToken !== stopGeneration) {
                   resolve();
                 } else {
-                  playHtmlAudioUrl(`assets/voices/${gender}/${clipKey}.mp3`, profile, token).then(() => resolve());
+                  playHtmlAudioUrl(`assets/voices/${gender}/${clipKey}.mp3`, profile, genToken).then(() => resolve());
                 }
               });
               return;
             }
-            speakWithWebSpeech(fallbackText, profile, token).then(resolve);
+            speakWithWebSpeech(fallbackText, profile, genToken).then(resolve);
           });
           return;
         }
 
         // Mở trực tiếp index.html qua file:// ngoại tuyến
         const mp3Path = `assets/voices/${gender}/${clipKey}.mp3`;
-        playHtmlAudioUrl(mp3Path, profile, token).then((result) => {
+        playHtmlAudioUrl(mp3Path, profile, genToken).then((result) => {
           if (result === 'played') {
             mp3Availability.set(fullKey, 'available');
             resolve();
@@ -443,8 +479,8 @@
             if (result === 'error') {
               mp3Availability.set(fullKey, 'missing');
             }
-            if (token === currentSequenceToken) {
-              speakWithWebSpeech(fallbackText, profile, token).then(resolve);
+            if (genToken === stopGeneration) {
+              speakWithWebSpeech(fallbackText, profile, genToken).then(resolve);
             } else {
               resolve();
             }
@@ -454,28 +490,42 @@
       }
 
       // 3. Dự phòng bằng Web Speech API (chỉ chạy nếu trình duyệt có giọng tiếng Việt bản xứ thật)
-      speakWithWebSpeech(fallbackText, profile, token).then(resolve);
+      speakWithWebSpeech(fallbackText, profile, genToken).then(resolve);
     });
   }
 
-  function playHtmlAudioUrl(url, profile, token) {
+  function acquirePooledHtmlAudio() {
+    for (const el of htmlAudioPool) {
+      if ((el.paused || el.ended) && !activeHtmlAudios.has(el)) {
+        return el;
+      }
+    }
+    const fresh = new Audio();
+    fresh.preload = 'auto';
+    if (htmlAudioPool.length < 10) {
+      htmlAudioPool.push(fresh);
+    }
+    return fresh;
+  }
+
+  function playHtmlAudioUrl(url, profile, genToken) {
     return new Promise((resolve) => {
-      if (token !== currentSequenceToken) {
+      if (genToken !== stopGeneration) {
         resolve('aborted');
         return;
       }
       let settled = false;
+      const audio = acquirePooledHtmlAudio();
+      activeHtmlAudios.add(audio);
+
       const done = (status) => {
         if (!settled) {
           settled = true;
-          if (activeAudio === audio) activeAudio = null;
+          activeHtmlAudios.delete(audio);
           resolve(status);
         }
       };
 
-      const audio = sharedHtmlAudioEl || new Audio();
-      activeAudio = audio;
-      audio.preload = 'auto';
       audio.volume = Math.min(1, masterVolume);
       const rateAdjust =
         profile && profile.isExpressive
@@ -515,9 +565,9 @@
    * Dự phòng cuối bằng Web Speech API — CHỈ phát khi trình duyệt thực sự có gói giọng Tiếng Việt (vi-VN).
    * Tuyệt đối KHÔNG cho phép giọng Tiếng Anh mặc định của máy đọc chữ Việt kiểu "lớ lớ"!
    */
-  function speakWithWebSpeech(text, profile, token) {
+  function speakWithWebSpeech(text, profile, genToken) {
     return new Promise((resolve) => {
-      if (!text || !global.speechSynthesis || token !== currentSequenceToken) {
+      if (!text || !global.speechSynthesis || genToken !== stopGeneration) {
         resolve();
         return;
       }
@@ -609,14 +659,13 @@
 
     if (!voiceEnabled || masterVolume <= 0.01 || (!clipKey && !expressiveText)) return;
 
-    stopAll();
-    const token = currentSequenceToken;
+    // Không gọi stopAll() để câu tán gẫu / icon động phát chồng sống động cùng tiếng hô bài trên bàn!
+    const genToken = stopGeneration;
     const delay = Math.max(0, leadInDelayMs);
     const gender = baseVoiceProfile && baseVoiceProfile.gender === 'female' ? 'female' : 'male';
 
     const run = () => {
-      expressiveDelayTimer = null;
-      if (token !== currentSequenceToken || !voiceEnabled) return;
+      if (genToken !== stopGeneration || !voiceEnabled) return;
 
       // 1. Ưu tiên tuyệt đối MP3 tiếng Việt bản xứ có sẵn ngữ điệu cảm xúc (chạy trên mọi trình duyệt & FB Messenger!)
       if (clipKey && shouldTryPrebuiltMp3(gender, clipKey) && mp3Availability.get(`${gender}/${clipKey}`) !== 'missing') {
@@ -624,7 +673,7 @@
           clipKey,
           expressiveText,
           { gender, pitch: 1.0, rate: 1.16, isExpressive: true },
-          token
+          genToken
         );
         return;
       }
@@ -661,7 +710,11 @@
     };
 
     if (delay > 0) {
-      expressiveDelayTimer = global.setTimeout(run, delay);
+      const tid = global.setTimeout(() => {
+        pendingTimers.delete(tid);
+        run();
+      }, delay);
+      pendingTimers.add(tid);
     } else {
       run();
     }

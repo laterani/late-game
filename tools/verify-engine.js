@@ -279,6 +279,28 @@ assert.strictEqual(
 );
 Voice.speakExpressive('Câu không có MP3 thử nghiệm', { gender: 'male' }, 'laugh', 0);
 assert.strictEqual(englishTtsCalled, false, 'Tuyệt đối không được cho TTS tiếng Anh đọc chữ tiếng Việt!');
+
+// Kiểm tra phát chồng đa luồng (Polyphonic overlap): Khi 2 giọng phát liên tiếp sát nhau, KHÔNG được gọi cancel() ngắt câu trước!
+let cancelCountOnOverlap = 0;
+let spokenCountOnOverlap = 0;
+global.SpeechSynthesisUtterance = function (txt) {
+  this.text = txt;
+};
+global.speechSynthesis = {
+  getVoices: () => [{ name: 'Microsoft HoaiMy Online (Natural) - Vietnamese (Vietnam)', lang: 'vi-VN' }],
+  speak: () => {
+    spokenCountOnOverlap++;
+  },
+  cancel: () => {
+    cancelCountOnOverlap++;
+  }
+};
+Voice.init();
+Voice.speakExpressive('Câu 1 đang đọc', { gender: 'female' }, 'laugh', 0);
+Voice.speakExpressive('Câu 2 phát chồng luôn', { gender: 'male' }, 'hurry', 0);
+assert.strictEqual(spokenCountOnOverlap, 2, 'Cả 2 câu phát sát nhau đều phải được phát!');
+assert.strictEqual(cancelCountOnOverlap, 0, 'Phát câu thứ 2 không được cancel() ngắt cụt câu thứ 1!');
+delete global.SpeechSynthesisUtterance;
 delete global.speechSynthesis;
 
 // Kiểm tra bấm đúp lá 8 tự chọn cả Sảnh hoặc Đôi chứa lá 8
