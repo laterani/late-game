@@ -611,6 +611,21 @@ for (const gender of ['male', 'female']) {
   }
 }
 assert.strictEqual(missingMp3s.length, 0, 'Thiếu file MP3 giọng đọc tiếng Việt: ' + missingMp3s.join(', '));
+
+// Kiểm tra CSS Cài đặt trên điện thoại xếp dọc 1 cột & không bị giới hạn max-width UA khi xoay ngang tự động
+const mainCss = fs.readFileSync(path.join(rootDir, 'css', 'main.css'), 'utf8');
+assert(
+  !/html\.is-compact-stage\s+\.settings-split-layout[\s\S]{0,80}1fr\s+1fr/.test(mainCss),
+  'Không được ép .settings-split-layout thành 2 cột trên màn hình điện thoại compact!'
+);
+assert(
+  /html\.is-mobile-stage\s+\.settings-split-layout[\s\S]{0,120}grid-template-columns:\s*1fr/.test(mainCss),
+  'Cài đặt trên điện thoại (is-mobile-stage) phải xếp dọc 1 cột (grid-template-columns: 1fr)!'
+);
+assert(
+  /\.retro-dialog\s*\{[\s\S]*?max-width:\s*calc\(var\(--stage-w/.test(mainCss),
+  '.retro-dialog phải khai báo max-width theo --stage-w để không bị cắt ngang bởi UA stylesheet khi điện thoại xoay 90 độ!'
+);
 console.log(
   `Đã xác thực cú pháp ${jsFiles.length} module client + server.js, ${htmlIds.size} phần tử DOM và ${allVoiceKeys.length * 2} file MP3 giọng Việt khớp 100%!`
 );

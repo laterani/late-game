@@ -75,12 +75,20 @@
 
     const isCompact = stageH <= 540 || stageW <= 960;
     const isUltraCompact = stageH <= 355;
+    const hasCoarsePointer = Boolean(
+      global.matchMedia && global.matchMedia('(hover: none) and (pointer: coarse)').matches
+    );
+    const isMobileStage =
+      shouldRotate90 ||
+      stageW <= 960 ||
+      (hasCoarsePointer && Math.min(stageW, stageH) <= 560);
 
     stageMetrics.stageW = stageW;
     stageMetrics.stageH = stageH;
     stageMetrics.isRotated90 = shouldRotate90;
     stageMetrics.isCompact = isCompact;
     stageMetrics.isUltraCompact = isUltraCompact;
+    stageMetrics.isMobileStage = isMobileStage;
 
     root.style.setProperty('--stage-w', `${stageW}px`);
     root.style.setProperty('--stage-h', `${stageH}px`);
@@ -90,6 +98,7 @@
     root.classList.toggle('force-landscape-rotate', shouldRotate90);
     root.classList.toggle('is-compact-stage', isCompact);
     root.classList.toggle('is-ultra-compact-stage', isUltraCompact);
+    root.classList.toggle('is-mobile-stage', isMobileStage);
   }
 
   function initResponsiveViewport() {
@@ -154,6 +163,62 @@
       dlg.addEventListener('close', () => {
         dlg.returnValue = '';
       });
+
+      // Đảm bảo vuốt cuộn dọc trong .dialog-body luôn mượt trên mọi trình duyệt di động / WebView kể cả khi xoay 90 độ
+      const body = dlg.querySelector('.dialog-body');
+      if (body) {
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let startScrollTop = 0;
+        let trackingTouch = false;
+        let nativeHandled = false;
+
+        body.addEventListener(
+          'touchstart',
+          (e) => {
+            if (!stageMetrics.isRotated90 || e.touches.length !== 1) {
+              trackingTouch = false;
+              return;
+            }
+            if (e.target && e.target.closest && e.target.closest('input[type="range"]')) {
+              trackingTouch = false;
+              return;
+            }
+            if (body.scrollHeight <= body.clientHeight + 1) {
+              trackingTouch = false;
+              return;
+            }
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            startScrollTop = body.scrollTop;
+            trackingTouch = true;
+            nativeHandled = false;
+          },
+          { passive: true }
+        );
+
+        body.addEventListener(
+          'touchmove',
+          (e) => {
+            if (!trackingTouch || !stageMetrics.isRotated90 || e.touches.length !== 1 || nativeHandled) {
+              return;
+            }
+            const dx = e.touches[0].clientX - touchStartX;
+            const dy = e.touches[0].clientY - touchStartY;
+            if (Math.abs(body.scrollTop - startScrollTop) > 1.5) {
+              nativeHandled = true;
+              return;
+            }
+            if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+              body.scrollTop = startScrollTop + dx;
+              startScrollTop = body.scrollTop;
+              touchStartX = e.touches[0].clientX;
+              touchStartY = e.touches[0].clientY;
+            }
+          },
+          { passive: true }
+        );
+      }
     });
 
     if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -187,6 +252,10 @@
     const dlg = document.getElementById(dialogId);
     if (dlg && !dlg.open) {
       dlg.showModal();
+      const body = dlg.querySelector('.dialog-body');
+      if (body) {
+        body.scrollTop = 0;
+      }
     }
   }
 
