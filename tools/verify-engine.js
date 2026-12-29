@@ -465,6 +465,53 @@ for (let g = 0; g < 120; g++) {
   assert(steps < 450, 'Ván bài vượt quá giới hạn bước khi bật cấm Heo cuối!');
 }
 
+console.log('9e. Kiểm tra trí tuệ Gợi Ý Thông Minh Nhất (Grandmaster Lookahead & Card-Counting)...');
+// 1) Tách 2 sảnh sạch không để lẻ rác: 3-4-5-5-6-7 phải gợi ý đánh sảnh 3 lá (3-4-5) để giữ sảnh 5-6-7 thay vì kéo 3-4-5-6-7 bỏ lẻ 5!
+const twinStraightHand = cards('3S 4C 5D 5H 6S 7C');
+const twinSug = Bot.suggestMovesForPlayer(twinStraightHand, null, {});
+assert.strictEqual(twinSug[0].type, COMBO_TYPES.STRAIGHT);
+assert.strictEqual(twinSug[0].length, 3, 'Phải tách sảnh 3 lá (3-4-5) để không bỏ lại lá 5 lẻ!');
+
+// 2) Không phá sảnh 5 lá khi đã có lá lẻ rời đủ sức đỡ bài trên bàn: Bàn đánh 8♦, tay cầm sảnh 7-8-9-10-J + Q♣ rời -> phải gợi ý Q♣!
+const keepStraightHand = cards('7S 8C 9D 10H JS QC');
+const defendWithoutBreak = Bot.suggestMovesForPlayer(keepStraightHand, Rules.analyzeCombo(cards('8D')), {});
+assert.strictEqual(defendWithoutBreak[0].cards[0].id, 'QC', 'Phải dùng Q♣ rời thay vì xé lá 9♦ trong sảnh 5 lá!');
+
+// 3) Chiến thuật "Về đích 2 nhịp chắc thắng" (Boss Checkmate): Tay còn Đôi 3 + 2♥ (bài chủ lớn nhất) -> phải gợi ý đánh 2♥ trước để cướp cái tuyệt đối rồi về Đôi 3!
+const checkmate2TurnHand = cards('3S 3C 2H');
+const checkmateSug = Bot.suggestMovesForPlayer(checkmate2TurnHand, null, {
+  opponentCardCounts: [4, 5, 3]
+});
+assert.strictEqual(checkmateSug[0].cards[0].id, '2H', 'Còn Đôi 3 + 2♥ bất bại phải đánh 2♥ trước để về đích 2 nhịp chắc thắng!');
+
+// 4) Đếm bài công khai nhận diện Đôi Chủ: Khi 4 con Heo đã đánh hết, Đôi Át trở thành Đôi Chủ bất bại -> trên tay còn [4♠ 4♣ A♦ A♥] phải đánh Đôi Át trước!
+const countedBossHand = cards('4S 4C AD AH');
+const countedBossSug = Bot.suggestMovesForPlayer(countedBossHand, null, {
+  playedCardsHistory: cards('2S 2C 2D 2H'),
+  opponentCardCounts: [4, 6, 5]
+});
+assert.strictEqual(countedBossSug[0].type, COMBO_TYPES.PAIR);
+assert.strictEqual(countedBossSug[0].cards[0].rankCode, 'A', 'Khi 4 con Heo đã ra hết, phải nhận diện Đôi Át là bất bại và đánh trước để dứt điểm Đôi 4!');
+
+// 5) Chặn cửa đối thủ kế tiếp báo còn 1 lá: Tay chỉ còn bài lẻ [3♦, 6♣, J♠, A♥], người kế bên còn 1 lá -> phải gợi ý A♥ đè cửa thay vì thả 3♦!
+const blockOneCardHand = cards('3D 6C JS AH');
+const blockSug = Bot.suggestMovesForPlayer(blockOneCardHand, null, {
+  opponentCardCounts: [1, 7, 8]
+});
+assert.strictEqual(blockSug[0].cards[0].id, 'AH', 'Người kế bên còn 1 lá phải gợi ý lá lẻ lớn nhất (A♥) để chặn cửa!');
+
+// 6a) Về đích 2 nhịp thiên tài với Sảnh tới Át Cơ: Tay chỉ còn đúng 6 lá [10♠, J♣, Q♦, K♥, A♠, A♥] -> đánh luôn sảnh bất bại 10-J-Q-K-A♥ (không sảnh nào đè nổi!) để về luôn A♠!
+const aceStraightCheckmateHand = cards('10S JC QD KH AS AH');
+const aceCheckmateSug = Bot.suggestMovesForPlayer(aceStraightCheckmateHand, null, {});
+assert.strictEqual(aceCheckmateSug[0].type, COMBO_TYPES.STRAIGHT);
+assert.strictEqual(aceCheckmateSug[0].length, 5, 'Còn đúng 6 lá phải đánh sảnh bất bại 10-J-Q-K-A♥ để về đích chắc thắng 100%!');
+
+// 6b) Giữa ván còn nhiều bộ [4♠, 4♣, 10♠, J♣, Q♦, K♥, A♠, A♥]: phải gợi ý sảnh 4 lá (10-J-Q-K) để bảo toàn nguyên vẹn Đôi Át làm chốt chặn!
+const preserveAcePairHand = cards('4S 4C 10S JC QD KH AS AH');
+const preserveAceSug = Bot.suggestMovesForPlayer(preserveAcePairHand, null, {});
+assert.strictEqual(preserveAceSug[0].type, COMBO_TYPES.STRAIGHT);
+assert.strictEqual(preserveAceSug[0].length, 4, 'Giữa ván phải gợi ý sảnh 10-J-Q-K (4 lá) để bảo toàn Đôi Át!');
+
 console.log('10. Kiểm tra cú pháp toàn bộ module JS (kể cả server.js) và đối chiếu 100% DOM ID với index.html...');
 const fs = require('fs');
 const path = require('path');

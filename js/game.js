@@ -1849,7 +1849,9 @@
       hasPassedInTrick: hasPassed,
       mustIncludeThreeSpades: must3S,
       noPigLast,
-      handSize: myHand.length
+      handSize: myHand.length,
+      opponentCardCounts: getLocalOpponentCardCounts(),
+      playedCardsHistory: getLocalPlayedCardsHistory()
     });
 
     if (candidates.length === 0) return;
@@ -1911,6 +1913,7 @@
         mustIncludeThreeSpades: state.mustIncludeThreeSpades,
         currentComboPowers: state.currentCombo ? state.currentCombo.cards.map((c) => c.power) : null,
         previousComboPowers: state.previousCombo ? state.previousCombo.cards.map((c) => c.power) : null,
+        playedCardPowers: state.playedCardsHistory.map((c) => c.power),
         lastActorSeat: state.lastActorSeat,
         difficulty: settings.difficulty,
         ruleSet: settings.ruleSet,
@@ -2004,6 +2007,7 @@
       mustIncludeThreeSpades: snap.mustIncludeThreeSpades,
       currentCombo: curCombo,
       previousCombo: prevCombo,
+      playedCardsHistory: (snap.playedCardPowers || []).map((p) => TLMN.Rules.cardFromPower(p)),
       lastActorSeat: snap.lastActorSeat,
       difficulty: snap.difficulty,
       ruleSet: snap.ruleSet,
@@ -2111,6 +2115,26 @@
     const mp = TLMN.Multiplayer.getState();
     if (mp.mode === 'guest' && guestViewSnapshot) return Boolean(guestViewSnapshot.noPigLast);
     return Boolean(settings && settings.noPigLast);
+  }
+
+  function getLocalOpponentCardCounts() {
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest' && guestViewSnapshot && Array.isArray(guestViewSnapshot.seats)) {
+      const ms = guestViewSnapshot.yourSeat;
+      return [1, 2, 3].map((off) => {
+        const s = guestViewSnapshot.seats[(ms + off) % 4];
+        return s ? s.cardCount : 0;
+      });
+    }
+    return [1, 2, 3].map((off) => (state.hands[off] ? state.hands[off].length : 0));
+  }
+
+  function getLocalPlayedCardsHistory() {
+    const mp = TLMN.Multiplayer.getState();
+    if (mp.mode === 'guest' && guestViewSnapshot && Array.isArray(guestViewSnapshot.playedCardsHistory)) {
+      return guestViewSnapshot.playedCardsHistory;
+    }
+    return state.playedCardsHistory || [];
   }
 
   /**
@@ -2254,8 +2278,9 @@
       state.lastAutoSuggestTurnKey = '';
       state.lastTurnHadValidMove = true;
     } else {
+      const oppCounts = getLocalOpponentCardCounts();
       const comboSig = curCombo ? curCombo.cards.map((c) => c.power).join(',') : 'LEAD';
-      const turnKey = `${roundNumber}:${mySeat}:${comboSig}:${myHand.length}:${hasPassed ? 1 : 0}:${must3S ? 1 : 0}:${noPigLast ? 1 : 0}`;
+      const turnKey = `${roundNumber}:${mySeat}:${comboSig}:${myHand.length}:${hasPassed ? 1 : 0}:${must3S ? 1 : 0}:${noPigLast ? 1 : 0}:${oppCounts.join(',')}`;
       if (state.lastAutoSuggestTurnKey !== turnKey) {
         state.lastAutoSuggestTurnKey = turnKey;
 
@@ -2263,7 +2288,9 @@
           hasPassedInTrick: hasPassed,
           mustIncludeThreeSpades: must3S,
           noPigLast,
-          handSize: myHand.length
+          handSize: myHand.length,
+          opponentCardCounts: oppCounts,
+          playedCardsHistory: getLocalPlayedCardsHistory()
         });
         state.lastTurnHadValidMove = suggestions.length > 0;
 

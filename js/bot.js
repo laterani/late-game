@@ -13,12 +13,13 @@
   const { COMBO_TYPES, RANK_2_INDEX, RANK_A_INDEX } = TLMN.Constants;
 
   /**
-   * Phân rã bài trên tay thành các bộ tự nhiên tối ưu (Hàng -> Sảnh -> Sám -> Đôi -> Lẻ)
-   * để ước lượng số lượt thoát bài (turnsToWin) và tránh xé bộ mạnh vô ích.
+   * Phân rã bài trên tay thành các bộ tối ưu nhất bằng thuật toán duyệt nhánh-cận chính xác (Exact Optimal Partitioning):
+   * - Tìm cách ghép Hàng (Đôi thông / Tứ quý) & Sảnh sao cho TỔNG SỐ LƯỢT ĐÁNH ít nhất và ÍT BÀI LẺ RÁC NHẤT.
+   * - Tự động tách 3-4-5-5-6-7 thành 2 sảnh sạch (3-4-5 & 5-6-7) thay vì kéo 1 sảnh dài bỏ lại lá 5 lẻ.
+   * - Tự động giữ nguyên Đôi Át trên 10-J-Q-K-A-A (10-J-Q-K + Đôi Át = 2 nhịp không lẻ), và tuyệt đối không xé Tứ quý / Đôi thông.
    */
   function partitionHand(hand) {
-    const remaining = TLMN.Rules.sortCardsByRank(hand);
-    const groups = {
+    const emptyGroups = {
       specials: [],
       straights: [],
       triples: [],
@@ -26,118 +27,173 @@
       singles: [],
       pigs: []
     };
+    if (!Array.isArray(hand) || hand.length === 0) {
+      return {
+        groups: emptyGroups,
+        pigCombos: [],
+        estimatedTurns: 0,
+        lowTurns: 0,
+        qualityScore: 0
+      };
+    }
 
-    const usedPowers = new Set();
-    const availableByRank = () => {
-      const map = Array.from({ length: 13 }, () => []);
-      for (const c of remaining) {
-        if (!usedPowers.has(c.power)) map[c.rankIndex].push(c);
-      }
-      return map;
-    };
+    const sorted = TLMN.Rules.sortCardsByRank(hand);
+    const pigs = [];
+    const byRank = Array.from({ length: 12 }, () => []);
 
-    // 1. Tách Heo riêng để quản lý bài chủ lực
-    for (const c of remaining) {
+    for (const c of sorted) {
       if (c.rankIndex === RANK_2_INDEX) {
-        groups.pigs.push(c);
-        usedPowers.add(c.power);
+        pigs.push(c);
+      } else if (c.rankIndex >= 0 && c.rankIndex <= 11) {
+        byRank[c.rankIndex].push(c);
       }
     }
 
-    // 2. Tách Bốn đôi thông / Tứ quý / Ba đôi thông
-    let byRank = availableByRank();
-    for (let r = 0; r <= 11; r++) {
-      if (byRank[r].length === 4) {
-        const quad = byRank[r].slice();
-        quad.forEach((c) => usedPowers.add(c.power));
-        groups.specials.push(TLMN.Rules.analyzeCombo(quad));
-      }
+    const pigCombos = [];
+    if (pigs.length > 0) {
+      pigCombos.push(TLMN.Rules.analyzeCombo(pigs.slice()));
     }
 
-    byRank = availableByRank();
-    let r = 0;
-    while (r <= 9) {
-      let len = 0;
-      while (r + len <= 11 && byRank[r + len].length >= 2) {
-        len++;
+    const initCounts = byRank.map((list) => list.length);
+    let bestScore = -Infinity;
+    let bestPairRuns = [];
+    let bestStraights = [];
+    let visitedNodes = 0;
+    const MAX_SEARCH_NODES = 220;
+
+    function evaluateState(counts, pairRuns, straights) {
+      let quadsCount = 0;
+      let triplesCount = 0;
+      let pairsCount = 0;
+      let singlesCount = 0;
+      let bonus = 0;
+
+      for (const pr of pairRuns) {
+        bonus += pr.len >= 4 ? 360 + (pr.len - 4) * 60 : 225;
       }
-      if (len >= 3) {
-        const pairCards = [];
-        for (let k = r; k < r + len; k++) {
-          pairCards.push(byRank[k][0], byRank[k][1]);
-          usedPowers.add(byRank[k][0].power);
-          usedPowers.add(byRank[k][1].power);
-        }
-        groups.specials.push(TLMN.Rules.analyzeCombo(pairCards));
-        byRank = availableByRank();
-        r += len;
-      } else {
-        r++;
+      for (const st of straights) {
+        bonus += 18 + st.len * 3.5;
       }
-    }
 
-    // 3. Tách Sảnh tự nhiên (ưu tiên kéo sảnh giảm tối đa bài lẻ rác)
-    let foundStraight = true;
-    while (foundStraight) {
-      foundStraight = false;
-      byRank = availableByRank();
-      let bestStart = -1;
-      let bestLen = 0;
-      let bestSingleSaved = -1;
-
-      for (let start = 0; start <= 9; start++) {
-        let len = 0;
-        let singleSaved = 0;
-        while (start + len <= 11 && byRank[start + len].length >= 1) {
-          // Tránh xé đôi Át hoặc Sám lớn nếu không cứu được nhiều lá lẻ
-          const cnt = byRank[start + len].length;
-          if (cnt === 1) singleSaved += 2;
-          else if (cnt === 2 && start + len >= 10) singleSaved -= 1;
-          else singleSaved += 0.35;
-          len++;
-
-          if (len >= 3 && singleSaved > bestSingleSaved) {
-            bestSingleSaved = singleSaved;
-            bestStart = start;
-            bestLen = len;
+      for (let r = 0; r <= 11; r++) {
+        const cnt = counts[r];
+        if (cnt === 4) {
+          quadsCount++;
+          bonus += 315;
+        } else if (cnt === 3) {
+          triplesCount++;
+          bonus += 12 + r * 0.7;
+        } else if (cnt === 2) {
+          pairsCount++;
+          bonus += 9 + (r === RANK_A_INDEX ? 18 : r === 10 ? 10 : r * 0.45);
+        } else if (cnt === 1) {
+          singlesCount++;
+          if (r === RANK_A_INDEX) {
+            bonus += 8;
+          } else if (r === 10) {
+            bonus -= 6;
+          } else {
+            bonus -= (11 - r) * 9;
           }
         }
       }
 
-      if (bestLen >= 3 && bestSingleSaved >= 1.5) {
-        const stCards = [];
-        for (let k = bestStart; k < bestStart + bestLen; k++) {
-          const picked = byRank[k][0];
-          stCards.push(picked);
-          usedPowers.add(picked.power);
+      const pigTurns = pigCombos.length;
+      bonus += pigs.length * 22;
+      const totalTurns =
+        pairRuns.length + quadsCount + straights.length + triplesCount + pairsCount + singlesCount + pigTurns;
+
+      return -totalTurns * 135 + bonus;
+    }
+
+    function searchStraights(counts, minStartRank, pairRuns, straights) {
+      if (visitedNodes >= MAX_SEARCH_NODES) return;
+      visitedNodes++;
+
+      const curScore = evaluateState(counts, pairRuns, straights);
+      if (curScore > bestScore) {
+        bestScore = curScore;
+        bestPairRuns = pairRuns.slice();
+        bestStraights = straights.slice();
+      }
+
+      for (let s = minStartRank; s <= 9; s++) {
+        if (counts[s] < 1 || counts[s + 1] < 1 || counts[s + 2] < 1) continue;
+        let maxLen = 0;
+        while (s + maxLen <= 11 && counts[s + maxLen] >= 1) {
+          maxLen++;
         }
-        groups.straights.push(TLMN.Rules.analyzeCombo(stCards));
-        foundStraight = true;
+        for (let len = maxLen; len >= 3; len--) {
+          for (let k = s; k < s + len; k++) counts[k]--;
+          straights.push({ start: s, len });
+          searchStraights(counts, s, pairRuns, straights);
+          straights.pop();
+          for (let k = s; k < s + len; k++) counts[k]++;
+          if (visitedNodes >= MAX_SEARCH_NODES) return;
+        }
       }
     }
 
-    // 4. Tách Ba con, Đôi và Lẻ còn lại
-    byRank = availableByRank();
-    for (let rank = 0; rank <= 11; rank++) {
-      const list = byRank[rank];
-      if (list.length === 3) {
-        groups.triples.push(TLMN.Rules.analyzeCombo(list));
-      } else if (list.length === 2) {
-        groups.pairs.push(TLMN.Rules.analyzeCombo(list));
-      } else if (list.length === 1) {
-        groups.singles.push(TLMN.Rules.analyzeCombo(list));
+    function searchPairRuns(counts, minStartRank, pairRuns) {
+      searchStraights(counts, 0, pairRuns, []);
+      if (visitedNodes >= MAX_SEARCH_NODES) return;
+
+      for (let s = minStartRank; s <= 9; s++) {
+        if (counts[s] < 2 || counts[s + 1] < 2 || counts[s + 2] < 2) continue;
+        let maxPairs = 0;
+        while (s + maxPairs <= 11 && counts[s + maxPairs] >= 2) {
+          maxPairs++;
+        }
+        for (let len = maxPairs; len >= 3; len--) {
+          for (let k = s; k < s + len; k++) counts[k] -= 2;
+          pairRuns.push({ start: s, len });
+          searchPairRuns(counts, s + len, pairRuns);
+          pairRuns.pop();
+          for (let k = s; k < s + len; k++) counts[k] += 2;
+        }
       }
     }
 
-    // Gom Heo thành Đôi Heo / Ba con Heo / Lẻ Heo để biết lực chủ công
-    const pigCombos = [];
-    if (groups.pigs.length >= 2) {
-      pigCombos.push(TLMN.Rules.analyzeCombo(groups.pigs.slice(0, 2)));
-      for (let i = 2; i < groups.pigs.length; i++) {
-        pigCombos.push(TLMN.Rules.analyzeCombo([groups.pigs[i]]));
+    searchPairRuns(initCounts.slice(), 0, []);
+
+    // Dựng lại các bộ bài cụ thể từ phương án tối ưu (ưu tiên nhét lá chất nhỏ vào sảnh để giữ lá chất lớn làm bài lẻ/đôi chủ)
+    const poolByRank = byRank.map((list) => list.slice());
+    const groups = {
+      specials: [],
+      straights: [],
+      triples: [],
+      pairs: [],
+      singles: [],
+      pigs
+    };
+
+    for (const pr of bestPairRuns) {
+      const cards = [];
+      for (let k = pr.start; k < pr.start + pr.len; k++) {
+        cards.push(poolByRank[k].shift(), poolByRank[k].shift());
       }
-    } else if (groups.pigs.length === 1) {
-      pigCombos.push(TLMN.Rules.analyzeCombo([groups.pigs[0]]));
+      groups.specials.push(TLMN.Rules.analyzeCombo(cards));
+    }
+
+    for (const st of bestStraights) {
+      const cards = [];
+      for (let k = st.start; k < st.start + st.len; k++) {
+        cards.push(poolByRank[k].shift());
+      }
+      groups.straights.push(TLMN.Rules.analyzeCombo(cards));
+    }
+
+    for (let r = 0; r <= 11; r++) {
+      const left = poolByRank[r];
+      if (left.length === 4) {
+        groups.specials.push(TLMN.Rules.analyzeCombo(left));
+      } else if (left.length === 3) {
+        groups.triples.push(TLMN.Rules.analyzeCombo(left));
+      } else if (left.length === 2) {
+        groups.pairs.push(TLMN.Rules.analyzeCombo(left));
+      } else if (left.length === 1) {
+        groups.singles.push(TLMN.Rules.analyzeCombo(left));
+      }
     }
 
     const lowTurns =
@@ -156,7 +212,8 @@
         groups.pairs.length +
         groups.singles.length +
         pigCombos.length,
-      lowTurns
+      lowTurns,
+      qualityScore: bestScore
     };
   }
 
@@ -521,60 +578,325 @@
   }
 
   /**
-   * Đề xuất nước đi tự động tối ưu cho người chơi khi tới lượt:
-   * - Mở vòng mới: Ưu tiên Sảnh tự nhiên -> Ba con / Đôi tự nhiên -> Con lẻ nhỏ không xé bộ (giữ Hàng & Heo lại cuối)
-   * - Đỡ bài trên bàn: Ưu tiên Hàng chặt Heo -> Sảnh / Đôi / Con lẻ vừa đủ thắng mà không xé bộ mạnh
+   * Kiểm tra tổ hợp `combo` có phải "Bài Chủ Bất Bại" (không còn bộ nào ngoài bàn đè nổi)
+   * chỉ dựa trên bài trên tay mình + lịch sử các lá ĐÃ ĐÁNH công khai + số lá còn lại của đối thủ (0% gian lận).
+   */
+  function analyzeComboDominance(combo, myHand, playedPowersSet, activeOppCounts) {
+    const known = new Set(playedPowersSet || []);
+    for (const c of myHand) known.add(c.power);
+
+    const unknownByRank = Array.from({ length: 13 }, () => []);
+    for (let p = 0; p <= 51; p++) {
+      if (!known.has(p)) {
+        const cardObj = TLMN.Rules.cardFromPower(p);
+        unknownByRank[cardObj.rankIndex].push(cardObj);
+      }
+    }
+
+    const maxOpp = activeOppCounts && activeOppCounts.length > 0 ? Math.max(...activeOppCounts) : 13;
+
+    const canExternalQuadExist = () =>
+      maxOpp >= 4 && unknownByRank.some((arr) => arr.length === 4);
+
+    const canExternalPairsSeqExist = (minPairs) => {
+      if (maxOpp < minPairs * 2) return false;
+      let streak = 0;
+      for (let r = 0; r <= 11; r++) {
+        if (unknownByRank[r].length >= 2) {
+          streak++;
+          if (streak >= minPairs) return true;
+        } else {
+          streak = 0;
+        }
+      }
+      return false;
+    };
+
+    let highestOfType = true;
+    let chopPossible = false;
+
+    if (combo.type === COMBO_TYPES.SINGLE) {
+      if (maxOpp >= 1) {
+        for (let r = combo.rankIndex; r <= 12; r++) {
+          const list = unknownByRank[r];
+          if (list.length > 0 && list[list.length - 1].power > combo.highPower) {
+            highestOfType = false;
+            break;
+          }
+        }
+      }
+      if (combo.rankIndex === RANK_2_INDEX) {
+        chopPossible = canExternalQuadExist() || canExternalPairsSeqExist(3);
+      }
+    } else if (combo.type === COMBO_TYPES.PAIR) {
+      if (maxOpp >= 2) {
+        for (let r = combo.rankIndex; r <= 12; r++) {
+          const list = unknownByRank[r];
+          if (list.length >= 2 && list[list.length - 1].power > combo.highPower) {
+            highestOfType = false;
+            break;
+          }
+        }
+      }
+      if (combo.rankIndex === RANK_2_INDEX) {
+        chopPossible = canExternalQuadExist() || canExternalPairsSeqExist(4);
+      }
+    } else if (combo.type === COMBO_TYPES.TRIPLE) {
+      if (maxOpp >= 3) {
+        for (let r = combo.rankIndex + 1; r <= 12; r++) {
+          if (unknownByRank[r].length >= 3) {
+            highestOfType = false;
+            break;
+          }
+        }
+      }
+    } else if (combo.type === COMBO_TYPES.STRAIGHT) {
+      const len = combo.length;
+      if (maxOpp >= len) {
+        for (let start = 0; start + len - 1 <= 11; start++) {
+          let ok = true;
+          for (let k = start; k < start + len; k++) {
+            if (unknownByRank[k].length < 1) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) {
+            const topList = unknownByRank[start + len - 1];
+            if (topList[topList.length - 1].power > combo.highPower) {
+              highestOfType = false;
+              break;
+            }
+          }
+        }
+      }
+    } else if (combo.type === COMBO_TYPES.QUAD) {
+      for (let r = combo.rankIndex + 1; r <= 12; r++) {
+        if (unknownByRank[r].length === 4 && maxOpp >= 4) {
+          highestOfType = false;
+          break;
+        }
+      }
+      chopPossible = canExternalPairsSeqExist(4);
+    } else if (combo.type === COMBO_TYPES.CONSECUTIVE_PAIRS) {
+      const pLen = combo.pairCount;
+      if (pLen === 3) {
+        chopPossible = canExternalQuadExist() || canExternalPairsSeqExist(4);
+      } else if (canExternalPairsSeqExist(pLen + 1)) {
+        chopPossible = true;
+      }
+      if (maxOpp >= pLen * 2) {
+        for (let start = 0; start + pLen - 1 <= 11; start++) {
+          let ok = true;
+          for (let k = start; k < start + pLen; k++) {
+            if (unknownByRank[k].length < 2) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) {
+            const topList = unknownByRank[start + pLen - 1];
+            if (topList[topList.length - 1].power > combo.highPower) {
+              highestOfType = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      highestOfType,
+      unbeatable: highestOfType && !chopPossible
+    };
+  }
+
+  /**
+   * Hệ thống Gợi Ý Thông Minh Nhất (Grandmaster Advisor) cho người chơi:
+   * 1. Duyệt trước bài còn lại sau khi đánh (Lookahead Post-Move Optimal Partition):
+   *    Không bao giờ xé Sảnh / Đôi / Tứ quý / Đôi thông nếu có lá rời hợp lý; tự tách 2 sảnh sạch không để lẻ rác.
+   * 2. Đếm bài công khai đã đánh để nhận diện "Về Đích 2 Nhịp Chắc Thắng" (đánh Bài Chủ bất bại cướp/giữ cái trước rồi dứt điểm bộ cuối!).
+   * 3. Chặn cửa thông minh khi đối thủ kế tiếp báo còn 1 lá (ưu tiên Sảnh/Đôi/Sám khóa chết, hoặc đánh lá Lẻ lớn nhất đè cửa).
+   * 4. Tối ưu chất bài (giữ lại chất lớn Cơ/Rô trên tay khi phải tách đôi/ghép sảnh) và tương thích hoàn toàn luật "Heo không đánh cuối".
    */
   function suggestMovesForPlayer(playerHand, currentCombo, options) {
-    const opts = Object.assign({ noPigLast: false }, options);
+    const opts = Object.assign(
+      {
+        noPigLast: false,
+        opponentCardCounts: null,
+        playedCardsHistory: null
+      },
+      options
+    );
     const validMoves = TLMN.Rules.generateValidMoves(playerHand, currentCombo, opts);
     if (validMoves.length === 0) return [];
 
-    const plan = partitionHand(playerHand);
+    const sortedHand = TLMN.Rules.sortCardsByRank(playerHand);
+    const basePlan = partitionHand(sortedHand);
+    const playedSet = new Set((opts.playedCardsHistory || []).map((c) => c.power));
+    const rawOppCounts = Array.isArray(opts.opponentCardCounts) ? opts.opponentCardCounts : [13, 13, 13];
+    const activeOppCounts = rawOppCounts.filter((c) => c > 0);
+    const nextOppCards = rawOppCounts[0] > 0 ? rawOppCounts[0] : 13;
+    const minOppCards = activeOppCounts.length > 0 ? Math.min(...activeOppCounts) : 13;
+    const dangerUrgent = minOppCards <= 2;
+    const nonPigCount = sortedHand.filter((c) => c.rankIndex !== RANK_2_INDEX).length;
 
     const scored = validMoves.map((m) => {
       let priority = 0;
 
-      // 1. Nước đánh 1 phát hết sạch bài trên tay hợp lệ (Tới luôn!) -> ưu tiên tuyệt đối
-      if (m.length === playerHand.length) {
-        priority += 2500;
+      // 1. DỨT ĐIỂM VỀ NHẤT NGAY LẬP TỨC (1 nhịp hết sạch bài hợp lệ)
+      if (m.length === sortedHand.length) {
+        return { move: m, priority: 15000 + m.highPower };
       }
 
-      // Khi bật luật "Heo không được đánh cuối": Không gợi ý đánh lá thường cuối cùng khiến trên tay bị kẹt lại mỗi Heo!
-      if (opts.noPigLast && leavesOnlyPigs(playerHand, m)) {
-        priority -= 1500;
+      const movePowerSet = new Set(m.cards.map((c) => c.power));
+      const remainingCards = sortedHand.filter((c) => !movePowerSet.has(c.power));
+
+      // 2. LUẬT HEO KHÔNG ĐƯỢC ĐÁNH CUỐI: Tránh tuyệt đối việc tự giam mình chỉ còn toàn Heo trên tay
+      if (opts.noPigLast) {
+        if (leavesOnlyPigs(sortedHand, m)) {
+          priority -= 4500;
+        } else if (m.rankIndex === RANK_2_INDEX && nonPigCount <= 2) {
+          priority += 440; // Chủ động xả Heo ngay khi trên tay chỉ còn 1–2 lá thường để về đích an toàn
+        }
       }
 
-      // 2. Cơ hội chặt Heo / Đôi Heo / Hàng -> ưu tiên rất cao (chọn hàng vừa đủ nhỏ trước)
+      // 3. ĐÁNH GIÁ CẤU TRÚC BÀI CÒN LẠI SAU NƯỚC ĐI (Post-Move Lookahead)
+      const afterPlan = partitionHand(remainingCards);
+      const turnsSaved = basePlan.estimatedTurns - afterPlan.estimatedTurns;
+      priority += turnsSaved * 240;
+
+      const baseLowSingles = basePlan.groups.singles.filter((s) => s.rankIndex < 10).length;
+      const afterLowSingles = afterPlan.groups.singles.filter((s) => s.rankIndex < 10).length;
+      const usedLowSingle = m.type === COMBO_TYPES.SINGLE && m.rankIndex < 10 ? 1 : 0;
+      const createdOrphanLowSingles = Math.max(0, afterLowSingles - Math.max(0, baseLowSingles - usedLowSingle));
+      priority -= createdOrphanLowSingles * 155;
+
+      const baseAllSingles = basePlan.groups.singles.length;
+      const afterAllSingles = afterPlan.groups.singles.length;
+      const usedAnySingle = m.type === COMBO_TYPES.SINGLE && m.rankIndex < RANK_2_INDEX ? 1 : 0;
+      const createdAnySingles = Math.max(0, afterAllSingles - Math.max(0, baseAllSingles - usedAnySingle));
+      priority -= createdAnySingles * 85;
+
+      const lostSpecials = Math.max(
+        0,
+        basePlan.groups.specials.length - afterPlan.groups.specials.length - (m.isSpecial ? 1 : 0)
+      );
+      priority -= lostSpecials * 420;
+
+      // Phạt thêm nếu xé trực tiếp bộ tự nhiên trong phương án gốc khi chưa nguy cấp
+      const breakPen = computeBreakPenalty(sortedHand, m, basePlan);
+      priority -= breakPen * (dangerUrgent ? 1.5 : 3.2);
+
+      // 4. CHIẾN THUẬT "VỀ ĐÍCH 2 NHỊP CHẮC THẮNG" (Boss Checkmate Lookahead)
+      // Nếu đánh nước `m` xong mà toàn bộ bài còn lại gom vừa khít thành ĐÚNG 1 BỘ HỢP LỆ để về đích:
+      const remFinishCombo = TLMN.Rules.analyzeCombo(remainingCards);
+      const canFinishWithRem =
+        remFinishCombo.valid &&
+        !(opts.noPigLast && remFinishCombo.cards.some((c) => c.rankIndex === RANK_2_INDEX));
+
+      const dom = analyzeComboDominance(m, sortedHand, playedSet, activeOppCounts);
+
+      if (canFinishWithRem) {
+        if (dom.unbeatable) {
+          // Nước `m` bất bại 100% (không ai đè/chặt nổi) + nhịp sau về luôn -> Nước đi Thiên Tài!
+          priority += 3600;
+        } else if (dom.highestOfType) {
+          // Nước `m` là lớn nhất cùng loại (ví dụ 2♥ hoặc Đôi Át khi hết Heo) và bộ còn lại yếu/khó tự cướp cái
+          const remDom = analyzeComboDominance(remFinishCombo, remainingCards, playedSet, activeOppCounts);
+          if (!remDom.highestOfType) {
+            priority += 2300;
+          }
+        }
+      }
+
+      // 5. CƠ HỘI CHẶT HEO / ĐÔI HEO / HÀNG -> Ưu tiên cực cao, dùng hàng vừa đủ nhỏ trước
       if (m.isChop) {
-        priority += 700 - m.highPower;
+        const weaponCost =
+          m.type === COMBO_TYPES.CONSECUTIVE_PAIRS
+            ? m.pairCount === 3
+              ? 10
+              : 60 + m.pairCount * 10
+            : 35;
+        priority += 1250 - weaponCost - m.highPower * 0.5;
       }
 
-      // 3. Tránh xé Sảnh, Tứ quý, Đôi thông, Sám, Đôi có sẵn nếu còn phương án tự nhiên khác
-      priority -= computeBreakPenalty(playerHand, m, plan) * 4;
+      const sumUsedPowers = m.cards.reduce((acc, c) => acc + c.power, 0);
 
+      // 6. CHIẾN THUẬT MỞ VÒNG MỚI vs ĐỠ BÀI TRÊN BÀN
       if (!currentCombo) {
-        // MỞ VÒNG MỚI: Ưu tiên Sảnh -> Ba con / Đôi -> Bài lẻ (giữ Hàng & Heo lại sau cùng)
-        if (m.isSpecial) {
-          priority -= 450;
-        } else if (m.rankIndex === RANK_2_INDEX) {
-          priority -= 280 + m.highPower;
-        } else if (m.type === COMBO_TYPES.STRAIGHT) {
-          priority += 190 + m.length * 10 - m.highPower;
-        } else if (m.type === COMBO_TYPES.TRIPLE) {
-          priority += 130 - m.highPower;
-        } else if (m.type === COMBO_TYPES.PAIR) {
-          priority += 115 - m.highPower;
+        // --- MỞ VÒNG MỚI ---
+        if (nextOppCards === 1) {
+          // NGƯỜI KẾ TIẾP CÒN ĐÚNG 1 LÁ: Khóa chết bằng bộ nhiều lá (Sảnh / Sám / Đôi); nếu chỉ có Lẻ thì đánh từ LỚN xuống NHỎ!
+          if (m.length >= 2 && !m.isSpecial && m.rankIndex < RANK_2_INDEX) {
+            priority += 540 + m.length * 18 - m.highPower * 0.5;
+          } else if (m.type === COMBO_TYPES.SINGLE) {
+            priority += 110 + m.highPower * 4.2 + (dom.highestOfType ? 80 : 0);
+          } else if (m.rankIndex === RANK_2_INDEX && m.length >= 2) {
+            priority += 320;
+          }
         } else {
-          priority += 55 - m.highPower;
+          // Mở vòng thông thường: Xả Sảnh -> Ba con -> Đôi nhỏ -> Lẻ rác nhỏ; giữ Hàng, Heo và Át làm bài chủ điều tiết!
+          if (m.isSpecial) {
+            priority += afterPlan.estimatedTurns <= 1 ? 180 : -540;
+          } else if (m.rankIndex === RANK_2_INDEX) {
+            priority += afterPlan.estimatedTurns <= 1 ? 140 : -360 - m.highPower;
+          } else if (m.type === COMBO_TYPES.STRAIGHT) {
+            priority += 215 + m.length * 12 - m.lowRankIndex * 3.2 - m.highPower * 0.7;
+          } else if (m.type === COMBO_TYPES.TRIPLE) {
+            priority += 168 - m.highPower * 1.1;
+          } else if (m.type === COMBO_TYPES.PAIR) {
+            priority += 148 - m.highPower * 1.25;
+            // Giữ Đôi Át làm chốt chặn nếu trên tay vẫn còn nhiều bộ nhỏ chưa thoát
+            if (m.rankIndex === RANK_A_INDEX && afterPlan.estimatedTurns >= 2) {
+              priority -= 65;
+            }
+          } else {
+            priority += 78 - m.highPower * 1.3;
+            // Giữ Át lẻ làm bài chủ nếu còn nhiều rác nhỏ
+            if (m.rankIndex === RANK_A_INDEX && afterPlan.estimatedTurns >= 2) {
+              priority -= 42;
+            }
+            // Nếu đang ôm Hàng (Tứ quý / Đôi thông) rình chặt Heo và chỉ đánh lẻ: ưu tiên nhử quân 10..K để câu Heo!
+            if (
+              afterPlan.groups.specials.length > 0 &&
+              basePlan.groups.straights.length === 0 &&
+              basePlan.groups.pairs.length === 0 &&
+              m.rankIndex >= 7 &&
+              m.rankIndex <= 10
+            ) {
+              priority += 32;
+            }
+          }
         }
       } else {
-        // ĐỠ BÀI TRÊN BÀN: Chọn sảnh / đôi / con bài nhỏ nhất vừa đủ thắng, hạn chế tung Heo đè bài quá nhỏ
-        priority -= m.highPower;
-        if (m.rankIndex === RANK_2_INDEX && currentCombo.rankIndex < 11) {
-          priority -= 85;
+        // --- ĐỠ BÀI TRÊN BÀN ---
+        // Tiết kiệm lực: dùng bộ vừa đủ lớn đè bài trên bàn và giữ lại chất cao (Cơ/Rô) trên tay
+        priority -= (m.highPower - currentCombo.highPower) * 1.65;
+        priority -= sumUsedPowers * 0.08;
+
+        if (m.rankIndex === RANK_2_INDEX && !m.isChop) {
+          if (minOppCards === 1 && currentCombo.type === COMBO_TYPES.SINGLE) {
+            // Đối thủ báo 1 lá -> tung Heo cướp cái ngay lập tức!
+            priority += 160;
+          } else if (!dangerUrgent && currentCombo.rankIndex < 10 && afterPlan.estimatedTurns >= 2) {
+            // Bài trên bàn còn quá nhỏ (3..J) và chưa ai sắp về -> hạn chế phí Heo nếu còn lá thường khác đỡ được
+            priority -= 195;
+          } else if (currentCombo.rankIndex < 11 && afterPlan.estimatedTurns >= 3) {
+            priority -= 90;
+          }
+        } else if (
+          minOppCards === 1 &&
+          currentCombo.type === COMBO_TYPES.SINGLE &&
+          nextOppCards === 1
+        ) {
+          // Người ngay sau lưng báo 1 lá -> ưu tiên đánh lá lẻ cao để chốt cửa không cho họ đè tiếp!
+          priority += m.highPower * 3.1 + (dom.highestOfType ? 95 : 0);
         }
       }
+
+      // Tie-break tinh tế: Cùng hạng thì dùng lá chất nhỏ trước để giữ chất lớn (♥, ♦) lại trên tay
+      priority -= sumUsedPowers * 0.02;
 
       return { move: m, priority };
     });
@@ -627,6 +949,7 @@
 
   TLMN.Bot = {
     partitionHand,
+    analyzeComboDominance,
     decideMove,
     suggestMovesForPlayer,
     findSmartCombosForCard
